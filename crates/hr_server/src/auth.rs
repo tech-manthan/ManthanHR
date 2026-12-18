@@ -1,0 +1,151 @@
+//! Passwords, sign-in sessions and roles.
+
+use crate::error::{ApiError, ApiResult};
+use crate::flags::{self, Resolved};
+use crate::state::AppState;
+use argon2::password_hash::{rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
+use argon2::Argon2;
+use axum::extract::FromRequestParts;
+use axum::http::request::Parts;
+use rand::RngCore;
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+use uuid::Uuid;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Role {
+    Viewer = 1,
+    Interviewer = 2,
+    Recruiter = 3,
+    Admin = 4,
+    Owner = 5,
+}
+
+impl Role {
+    pub fn parse(s: &str) -> Option<Role> {
+        Some(match s {
+            "viewer" => Role::Viewer,
+            "interviewer" => Role::Interviewer,
+            "recruiter" => Role::Recruiter,
+            "admin" => Role::Admin,
+            "owner" => Role::Owner,
+            _ => return None,
+        })
+    }
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Role::Viewer => "viewer",
+            Role::Interviewer => "interviewer",
+            Role::Recruiter => "recruiter",
+            Role::Admin => "admin",
+            Role::Owner => "owner",
+        }
+    }
+}
+
+pub fn hash_password(pw: &str) -> anyhow::Result<String> {
+    let salt = SaltString::generate(&mut OsRng);
+    Argon2::default()
+        .hash_password(pw.as_bytes(), &salt)
+        .map(|h| h.to_string())
+        .map_err(|e| anyhow::anyhow!("hash failed: {e}"))
+}
+
+pub fn verify_password(pw: &str, hash: &str) -> bool {
+    PasswordHash::new(hash).map(|h| Argon2::default().verify_password(pw.as_bytes(), &h).is_ok()).unwrap_or(false)
+}
+
+pub fn check_password_rules(pw: &str) -> ApiResult<()> {
+    if pw.chars().count() < 10 {
+        return Err(ApiError::bad_request("Use a password of at least 10 characters."));
+    }
+    Ok(())
+}
+
+fn token_hash(token: &str) -> String {
+    hex::encode(Sha256::digest(token.as_bytes()))
+}
+
+/// Start a session and return the bearer token. Only its hash is stored.
+pub async fn new_session(st: &AppState, user_id: Uuid) -> ApiResult<String> {
+    let mut raw = [0u8; 32];
+    rand::thread_rng().fill_bytes(&mut raw);
+    let token = format!("hrs_{}", hex::encode(raw));
+    sqlx::query("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + make_interval(hours => $3))")
+        .bind(token_hash(&token))
+        .bind(user_id)
+        .bind(st.settings.session_hours as i32)
+        .execute(&st.pool)
+        .await?;
+    Ok(token)
+}
+
+pub async fn end_session(st: &AppState, token: &str) -> ApiResult<()> {
+    sqlx::query("DELETE FROM sessions WHERE token_hash = $1").bind(token_hash(token)).execute(&st.pool).await?;
+    Ok(())
+}
+
+/// The signed-in person, with their company and resolved flags.
+#[derive(Debug, Clone)]
+pub struct CurrentUser {
+    pub id: Uuid,
+    pub org_id: Uuid,
+    pub email: String,
+    pub name: String,
+    pub role: Role,
+    pub plan: String,
+    pub token: String,
+    pub flags: Resolved,
+}
+
+impl CurrentUser {
+    pub fn require(&self, min: Role) -> ApiResult<()> {
+        if self.role >= min {
+            Ok(())
+        } else {
+            Err(ApiError::forbidden(format!("This needs the {} role or higher.", min.as_str())))
+        }
+    }
+    pub fn require_flag(&self, key: &str) -> ApiResult<()> {
+        if self.flags.on(key) { Ok(()) } else { Err(ApiError::feature_off(key)) }
+    }
+}
+
+fn bearer(parts: &Parts) -> Option<String> {
+    let h = parts.headers.get(axum::http::header::AUTHORIZATION)?.to_str().ok()?;
+    h.strip_prefix("Bearer ").map(|t| t.trim().to_string())
+}
+
+impl FromRequestParts<AppState> for CurrentUser {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, st: &AppState) -> Result<Self, Self::Rejection> {
+        let token = bearer(parts).ok_or_else(ApiError::unauthorized)?;
+        let row: Option<(Uuid, Uuid, String, String, String, String)> = sqlx::query_as(
+            "SELECT u.id, u.org_id, u.email, u.name, u.role, o.plan
+             FROM sessions s JOIN users u ON u.id = s.user_id JOIN orgs o ON o.id = u.org_id
+             WHERE s.token_hash = $1 AND s.expires_at > now() AND u.active",
+        )
+        .bind(token_hash(&token))
+        .fetch_optional(&st.pool)
+        .await?;
+        let (id, org_id, email, name, role, plan) = row.ok_or_else(ApiError::unauthorized)?;
+        let role = Role::parse(&role).ok_or_else(ApiError::unauthorized)?;
+        let flags = flags::resolve(&st.pool, &st.flags, org_id, &plan, Some(id)).await?;
+        Ok(CurrentUser { id, org_id, email, name, role, plan, token, flags })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn passwords() {
+        let h = hash_password("correct horse battery").unwrap();
+        assert!(verify_password("correct horse battery", &h));
+        assert!(!verify_password("wrong", &h));
+        assert!(Role::Owner > Role::Admin && Role::Admin > Role::Recruiter);
+    }
+}

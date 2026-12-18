@@ -1,0 +1,552 @@
+//! Local SQLite storage. Everything stays on the HR's computer.
+
+use crate::models::*;
+use crate::parse::{normalize_email, normalize_phone};
+use anyhow::{anyhow, Result};
+use rusqlite::{params, Connection, OptionalExtension, Row};
+use std::path::Path;
+
+pub struct Db {
+    pub conn: Connection,
+    /// Username shown in the change history.
+    pub actor: String,
+}
+
+const SCHEMA: &str = r#"
+PRAGMA foreign_keys = ON;
+CREATE TABLE IF NOT EXISTS jobs (
+  id INTEGER PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL,
+  required_skills TEXT NOT NULL DEFAULT '[]', nice_skills TEXT NOT NULL DEFAULT '[]',
+  min_years REAL, location TEXT, remote INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS candidates (
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT, email_norm TEXT, phone TEXT, phone_norm TEXT,
+  location TEXT, years_experience REAL, skills TEXT NOT NULL DEFAULT '[]', resume_text TEXT NOT NULL DEFAULT '',
+  profile_url TEXT, links TEXT NOT NULL DEFAULT '[]', open_to_work INTEGER NOT NULL DEFAULT 0,
+  consent INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_cand_email ON candidates(email_norm);
+CREATE INDEX IF NOT EXISTS idx_cand_phone ON candidates(phone_norm);
+CREATE TABLE IF NOT EXISTS candidate_sources (
+  id INTEGER PRIMARY KEY, candidate_id INTEGER NOT NULL REFERENCES candidates(id) ON DELETE CASCADE,
+  source TEXT NOT NULL, source_ref TEXT NOT NULL, added_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS applications (
+  job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  candidate_id INTEGER NOT NULL REFERENCES candidates(id) ON DELETE CASCADE,
+  score REAL NOT NULL DEFAULT 0, result TEXT NOT NULL DEFAULT '{}', stage TEXT NOT NULL DEFAULT 'New',
+  updated_at TEXT NOT NULL, PRIMARY KEY (job_id, candidate_id)
+);
+CREATE TABLE IF NOT EXISTS stage_events (
+  id INTEGER PRIMARY KEY, job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  candidate_id INTEGER NOT NULL REFERENCES candidates(id) ON DELETE CASCADE,
+  stage TEXT NOT NULL, at TEXT NOT NULL, by_user TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS templates (
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE, display_name TEXT NOT NULL,
+  role TEXT NOT NULL, password_hash TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS audit_log (
+  id INTEGER PRIMARY KEY, at TEXT NOT NULL, by_user TEXT NOT NULL, action TEXT NOT NULL,
+  entity TEXT NOT NULL DEFAULT '', entity_id INTEGER, detail TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS scorecard_criteria (
+  id INTEGER PRIMARY KEY, job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, weight REAL NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS scorecards (
+  id INTEGER PRIMARY KEY, job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  candidate_id INTEGER NOT NULL REFERENCES candidates(id) ON DELETE CASCADE,
+  interviewer TEXT NOT NULL, ratings TEXT NOT NULL, recommendation TEXT NOT NULL,
+  comments TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS agent_profiles (
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, config TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS interviews (
+  id INTEGER PRIMARY KEY, job_id INTEGER REFERENCES jobs(id) ON DELETE SET NULL,
+  candidate_id INTEGER REFERENCES candidates(id) ON DELETE CASCADE,
+  title TEXT NOT NULL, starts_at TEXT NOT NULL, duration_min INTEGER NOT NULL DEFAULT 45,
+  room TEXT NOT NULL UNIQUE, agent_profile_id INTEGER REFERENCES agent_profiles(id) ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'Scheduled', notes TEXT NOT NULL DEFAULT '', summary TEXT NOT NULL DEFAULT '',
+  created_by TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS interview_participants (
+  id INTEGER PRIMARY KEY, interview_id INTEGER NOT NULL REFERENCES interviews(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, email TEXT NOT NULL DEFAULT '', role TEXT NOT NULL, identity TEXT NOT NULL,
+  consent INTEGER NOT NULL DEFAULT 0, consent_at TEXT
+);
+CREATE TABLE IF NOT EXISTS transcript_lines (
+  id INTEGER PRIMARY KEY, interview_id INTEGER NOT NULL REFERENCES interviews(id) ON DELETE CASCADE,
+  speaker TEXT NOT NULL, text TEXT NOT NULL, at TEXT NOT NULL
+);
+"#;
+
+fn now() -> String {
+    chrono::Utc::now().to_rfc3339()
+}
+
+fn jvec(v: &[String]) -> String {
+    serde_json::to_string(v).unwrap_or_else(|_| "[]".into())
+}
+
+fn pvec(s: String) -> Vec<String> {
+    serde_json::from_str(&s).unwrap_or_default()
+}
+
+pub const DEFAULT_CONSENT_TEXT: &str = "By applying, you agree that {{company}} may store and process your resume and contact details to assess you for current and future roles. We keep this data for up to {{retention_days}} days and then delete it. You can ask us at any time to see, correct or delete your data by writing to {{privacy_email}}. (Digital Personal Data Protection Act, 2023)";
+
+impl Db {
+    pub fn open(path: &Path) -> Result<Self> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).ok();
+        }
+        let conn = Connection::open(path)?;
+        Self::init(conn)
+    }
+
+    pub fn open_in_memory() -> Result<Self> {
+        Self::init(Connection::open_in_memory()?)
+    }
+
+    fn init(conn: Connection) -> Result<Self> {
+        conn.execute_batch(SCHEMA)?;
+        let db = Db { conn, actor: "system".into() };
+        db.seed_defaults()?;
+        Ok(db)
+    }
+
+    fn seed_defaults(&self) -> Result<()> {
+        let n: i64 = self.conn.query_row("SELECT COUNT(*) FROM templates", [], |r| r.get(0))?;
+        if n == 0 {
+            for t in crate::outreach::default_templates() {
+                self.conn.execute(
+                    "INSERT INTO templates(name, subject, body) VALUES (?1, ?2, ?3)",
+                    params![t.name, t.subject, t.body],
+                )?;
+            }
+        }
+        let defaults = [
+            ("retention_days", "180"),
+            ("auto_delete", "true"),
+            ("company", "Our Company"),
+            ("recruiter_name", ""),
+            ("privacy_email", ""),
+            ("consent_text", DEFAULT_CONSENT_TEXT),
+            ("blind_screening", "false"),
+            ("ollama_enabled", "false"),
+            ("ollama_url", "http://localhost:11434"),
+            ("ollama_model", "nomic-embed-text"),
+            ("n8n_webhook_url", ""),
+            ("custom_skills", ""),
+            ("github_token", ""),
+            ("livekit_url", ""),
+            ("livekit_api_key", ""),
+            ("livekit_api_secret", ""),
+            ("interview_service_url", ""),
+            ("interview_service_key", ""),
+        ];
+        for (k, v) in defaults {
+            self.conn.execute("INSERT OR IGNORE INTO settings(key, value) VALUES (?1, ?2)", params![k, v])?;
+        }
+        let n: i64 = self.conn.query_row("SELECT COUNT(*) FROM agent_profiles", [], |r| r.get(0))?;
+        if n == 0 {
+            for p in crate::interviews::default_agent_profiles() {
+                self.conn.execute(
+                    "INSERT INTO agent_profiles(name, config, created_at) VALUES (?1, ?2, ?3)",
+                    params![p.name, serde_json::to_string(&p)?, now()],
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    // ---------- change history ----------
+
+    pub fn log(&self, action: &str, entity: &str, entity_id: Option<i64>, detail: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO audit_log(at, by_user, action, entity, entity_id, detail) VALUES (?1,?2,?3,?4,?5,?6)",
+            params![now(), self.actor, action, entity, entity_id, detail],
+        )?;
+        Ok(())
+    }
+
+    pub fn audit_log(&self, limit: i64) -> Result<Vec<serde_json::Value>> {
+        let mut st = self.conn.prepare(
+            "SELECT at, by_user, action, entity, entity_id, detail FROM audit_log ORDER BY id DESC LIMIT ?1",
+        )?;
+        let rows = st.query_map([limit], |r| {
+            Ok(serde_json::json!({
+                "at": r.get::<_, String>(0)?, "user": r.get::<_, String>(1)?, "action": r.get::<_, String>(2)?,
+                "entity": r.get::<_, String>(3)?, "entity_id": r.get::<_, Option<i64>>(4)?, "detail": r.get::<_, String>(5)?
+            }))
+        })?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    // ---------- settings ----------
+
+    pub fn setting(&self, key: &str) -> String {
+        self.conn
+            .query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| r.get(0))
+            .unwrap_or_default()
+    }
+
+    pub fn setting_bool(&self, key: &str) -> bool {
+        matches!(self.setting(key).as_str(), "true" | "1" | "yes")
+    }
+
+    pub fn set_setting(&self, key: &str, value: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO settings(key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![key, value],
+        )?;
+        let shown = if key.contains("secret") || key.contains("token") || key.ends_with("_key") { "(hidden)" } else { value };
+        self.log("setting_changed", "setting", None, &format!("{key} = {}", shown.chars().take(80).collect::<String>()))?;
+        Ok(())
+    }
+
+    pub fn all_settings(&self) -> Result<std::collections::BTreeMap<String, String>> {
+        let mut st = self.conn.prepare("SELECT key, value FROM settings")?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    pub fn custom_skills(&self) -> Vec<String> {
+        self.setting("custom_skills")
+            .split([',', '\n'])
+            .map(|s| s.trim().to_lowercase())
+            .filter(|s| !s.is_empty())
+            .collect()
+    }
+
+    // ---------- jobs ----------
+
+    pub fn insert_job(&self, j: &Job) -> Result<i64> {
+        self.conn.execute(
+            "INSERT INTO jobs(title, description, required_skills, nice_skills, min_years, location, remote, created_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+            params![j.title, j.description, jvec(&j.required_skills), jvec(&j.nice_skills), j.min_years, j.location, j.remote, now()],
+        )?;
+        let id = self.conn.last_insert_rowid();
+        for c in crate::scorecards::DEFAULT_CRITERIA {
+            self.conn.execute("INSERT INTO scorecard_criteria(job_id, name, weight) VALUES (?1, ?2, 1)", params![id, c])?;
+        }
+        self.log("job_created", "job", Some(id), &j.title)?;
+        Ok(id)
+    }
+
+    pub fn update_job(&self, j: &Job) -> Result<()> {
+        self.conn.execute(
+            "UPDATE jobs SET title=?2, description=?3, required_skills=?4, nice_skills=?5, min_years=?6, location=?7, remote=?8 WHERE id=?1",
+            params![j.id, j.title, j.description, jvec(&j.required_skills), jvec(&j.nice_skills), j.min_years, j.location, j.remote],
+        )?;
+        self.log("job_updated", "job", Some(j.id), &j.title)?;
+        Ok(())
+    }
+
+    pub fn delete_job(&self, id: i64) -> Result<()> {
+        self.conn.execute("DELETE FROM jobs WHERE id = ?1", [id])?;
+        self.log("job_deleted", "job", Some(id), "")?;
+        Ok(())
+    }
+
+    fn row_job(r: &Row) -> rusqlite::Result<Job> {
+        Ok(Job {
+            id: r.get(0)?,
+            title: r.get(1)?,
+            description: r.get(2)?,
+            required_skills: pvec(r.get(3)?),
+            nice_skills: pvec(r.get(4)?),
+            min_years: r.get(5)?,
+            location: r.get(6)?,
+            remote: r.get(7)?,
+            created_at: r.get(8)?,
+        })
+    }
+
+    pub fn job(&self, id: i64) -> Result<Job> {
+        self.conn
+            .query_row(
+                "SELECT id,title,description,required_skills,nice_skills,min_years,location,remote,created_at FROM jobs WHERE id=?1",
+                [id],
+                Self::row_job,
+            )
+            .optional()?
+            .ok_or_else(|| anyhow!("job {id} not found"))
+    }
+
+    pub fn jobs(&self) -> Result<Vec<Job>> {
+        let mut st = self.conn.prepare(
+            "SELECT id,title,description,required_skills,nice_skills,min_years,location,remote,created_at FROM jobs ORDER BY id DESC",
+        )?;
+        let rows = st.query_map([], Self::row_job)?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    // ---------- candidates ----------
+
+    fn row_candidate(r: &Row) -> rusqlite::Result<Candidate> {
+        Ok(Candidate {
+            id: r.get(0)?,
+            name: r.get(1)?,
+            email: r.get(2)?,
+            phone: r.get(3)?,
+            location: r.get(4)?,
+            years_experience: r.get(5)?,
+            skills: pvec(r.get(6)?),
+            resume_text: r.get(7)?,
+            profile_url: r.get(8)?,
+            links: pvec(r.get(9)?),
+            open_to_work: r.get(10)?,
+            consent: r.get(11)?,
+            source: r.get(12)?,
+            notes: r.get(13)?,
+            created_at: r.get(14)?,
+            updated_at: r.get(15)?,
+            sources: vec![],
+        })
+    }
+
+    const CAND_COLS: &'static str = "id,name,email,phone,location,years_experience,skills,resume_text,profile_url,links,open_to_work,consent,source,notes,created_at,updated_at";
+
+    pub fn candidate(&self, id: i64) -> Result<Candidate> {
+        let mut c = self
+            .conn
+            .query_row(&format!("SELECT {} FROM candidates WHERE id=?1", Self::CAND_COLS), [id], Self::row_candidate)
+            .optional()?
+            .ok_or_else(|| anyhow!("candidate {id} not found"))?;
+        let mut st = self.conn.prepare("SELECT source || ': ' || source_ref FROM candidate_sources WHERE candidate_id=?1 ORDER BY id")?;
+        c.sources = st.query_map([id], |r| r.get(0))?.collect::<std::result::Result<_, _>>()?;
+        Ok(c)
+    }
+
+    pub fn candidates(&self) -> Result<Vec<Candidate>> {
+        let mut st = self.conn.prepare(&format!("SELECT {} FROM candidates ORDER BY id DESC", Self::CAND_COLS))?;
+        let rows = st.query_map([], Self::row_candidate)?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    pub fn find_duplicate(&self, email: Option<&str>, phone: Option<&str>) -> Result<Option<i64>> {
+        if let Some(e) = email.and_then(normalize_email) {
+            if let Some(id) = self.conn.query_row("SELECT id FROM candidates WHERE email_norm=?1 LIMIT 1", [e], |r| r.get(0)).optional()? {
+                return Ok(Some(id));
+            }
+        }
+        if let Some(p) = phone.and_then(normalize_phone) {
+            if let Some(id) = self.conn.query_row("SELECT id FROM candidates WHERE phone_norm=?1 LIMIT 1", [p], |r| r.get(0)).optional()? {
+                return Ok(Some(id));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Add a candidate, or merge into an existing one with the same email or phone.
+    /// Returns (id, merged).
+    pub fn upsert_candidate(&self, c: &CandidateInput) -> Result<(i64, bool)> {
+        let ts = now();
+        if let Some(id) = self.find_duplicate(c.email.as_deref(), c.phone.as_deref())? {
+            let mut ex = self.candidate(id)?;
+            crate::dedupe::merge_into(&mut ex, c);
+            self.save_candidate(&ex)?;
+            self.conn.execute(
+                "INSERT INTO candidate_sources(candidate_id, source, source_ref, added_at) VALUES (?1,?2,?3,?4)",
+                params![id, c.source, c.source_ref, ts],
+            )?;
+            return Ok((id, true));
+        }
+        self.conn.execute(
+            "INSERT INTO candidates(name,email,email_norm,phone,phone_norm,location,years_experience,skills,resume_text,profile_url,links,open_to_work,consent,source,created_at,updated_at)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?15)",
+            params![
+                c.name, c.email, c.email.as_deref().and_then(normalize_email), c.phone,
+                c.phone.as_deref().and_then(normalize_phone), c.location, c.years_experience,
+                jvec(&c.skills), c.resume_text, c.profile_url, jvec(&c.links), c.open_to_work, c.consent,
+                c.source, ts
+            ],
+        )?;
+        let id = self.conn.last_insert_rowid();
+        self.conn.execute(
+            "INSERT INTO candidate_sources(candidate_id, source, source_ref, added_at) VALUES (?1,?2,?3,?4)",
+            params![id, c.source, c.source_ref, ts],
+        )?;
+        Ok((id, false))
+    }
+
+    pub fn save_candidate(&self, c: &Candidate) -> Result<()> {
+        self.conn.execute(
+            "UPDATE candidates SET name=?2,email=?3,email_norm=?4,phone=?5,phone_norm=?6,location=?7,years_experience=?8,skills=?9,
+             resume_text=?10,profile_url=?11,links=?12,open_to_work=?13,consent=?14,notes=?15,updated_at=?16 WHERE id=?1",
+            params![
+                c.id, c.name, c.email, c.email.as_deref().and_then(normalize_email), c.phone,
+                c.phone.as_deref().and_then(normalize_phone), c.location, c.years_experience, jvec(&c.skills),
+                c.resume_text, c.profile_url, jvec(&c.links), c.open_to_work, c.consent, c.notes, now()
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn update_candidate(&self, c: &Candidate) -> Result<()> {
+        self.save_candidate(c)?;
+        self.log("candidate_edited", "candidate", Some(c.id), "")?;
+        Ok(())
+    }
+
+    pub fn delete_candidate(&self, id: i64) -> Result<()> {
+        self.conn.execute("DELETE FROM candidates WHERE id=?1", [id])?;
+        self.log("candidate_deleted", "candidate", Some(id), "deleted on request")?;
+        Ok(())
+    }
+
+    // ---------- scoring and pipeline ----------
+
+    pub fn save_score(&self, job_id: i64, candidate_id: i64, r: &ScoreResult) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO applications(job_id, candidate_id, score, result, stage, updated_at) VALUES (?1,?2,?3,?4,'New',?5)
+             ON CONFLICT(job_id, candidate_id) DO UPDATE SET score=excluded.score, result=excluded.result, updated_at=excluded.updated_at",
+            params![job_id, candidate_id, r.score, serde_json::to_string(r)?, now()],
+        )?;
+        Ok(())
+    }
+
+    pub fn set_stage(&self, job_id: i64, candidate_id: i64, stage: &str) -> Result<()> {
+        if !STAGES.contains(&stage) {
+            return Err(anyhow!("unknown stage {stage}"));
+        }
+        let n = self.conn.execute(
+            "UPDATE applications SET stage=?3, updated_at=?4 WHERE job_id=?1 AND candidate_id=?2",
+            params![job_id, candidate_id, stage, now()],
+        )?;
+        if n == 0 {
+            return Err(anyhow!("score this candidate for the job first"));
+        }
+        self.conn.execute(
+            "INSERT INTO stage_events(job_id, candidate_id, stage, at, by_user) VALUES (?1,?2,?3,?4,?5)",
+            params![job_id, candidate_id, stage, now(), self.actor],
+        )?;
+        self.log("stage_changed", "candidate", Some(candidate_id), &format!("job {job_id} -> {stage}"))?;
+        Ok(())
+    }
+
+    pub fn ranked(&self, job_id: i64, min_score: f64, stage: Option<&str>) -> Result<Vec<RankedRow>> {
+        let mut st = self.conn.prepare(
+            "SELECT c.id, c.name, c.email, c.phone, c.location, c.years_experience, a.score, a.stage, a.result, c.source, c.profile_url, c.open_to_work, c.consent
+             FROM applications a JOIN candidates c ON c.id = a.candidate_id
+             WHERE a.job_id = ?1 AND a.score >= ?2 ORDER BY a.score DESC, c.name",
+        )?;
+        let rows = st.query_map(params![job_id, min_score], |r| {
+            let res: ScoreResult = serde_json::from_str(&r.get::<_, String>(8)?).unwrap_or_default();
+            let mut matched = res.matched_required.clone();
+            matched.extend(res.matched_nice.clone());
+            Ok(RankedRow {
+                rank: 0,
+                candidate_id: r.get(0)?,
+                name: r.get(1)?,
+                email: r.get(2)?,
+                phone: r.get(3)?,
+                location: r.get(4)?,
+                years_experience: r.get(5)?,
+                score: r.get(6)?,
+                stage: r.get(7)?,
+                matched_skills: matched,
+                missing_skills: res.missing_required,
+                reasons: res.reasons,
+                source: r.get(9)?,
+                profile_url: r.get(10)?,
+                open_to_work: r.get(11)?,
+                consent: r.get(12)?,
+            })
+        })?;
+        let mut out: Vec<RankedRow> = rows.collect::<std::result::Result<_, _>>()?;
+        if let Some(s) = stage.filter(|s| !s.is_empty()) {
+            out.retain(|r| r.stage == s);
+        }
+        for (i, r) in out.iter_mut().enumerate() {
+            r.rank = i + 1;
+        }
+        Ok(out)
+    }
+
+    // ---------- templates ----------
+
+    pub fn templates(&self) -> Result<Vec<Template>> {
+        let mut st = self.conn.prepare("SELECT id, name, subject, body FROM templates ORDER BY id")?;
+        let rows = st.query_map([], |r| Ok(Template { id: r.get(0)?, name: r.get(1)?, subject: r.get(2)?, body: r.get(3)? }))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    pub fn template(&self, id: i64) -> Result<Template> {
+        Ok(self.conn.query_row("SELECT id, name, subject, body FROM templates WHERE id=?1", [id], |r| {
+            Ok(Template { id: r.get(0)?, name: r.get(1)?, subject: r.get(2)?, body: r.get(3)? })
+        })?)
+    }
+
+    pub fn save_template(&self, t: &Template) -> Result<i64> {
+        if t.id == 0 {
+            self.conn.execute("INSERT INTO templates(name, subject, body) VALUES (?1,?2,?3)", params![t.name, t.subject, t.body])?;
+            Ok(self.conn.last_insert_rowid())
+        } else {
+            self.conn.execute("UPDATE templates SET name=?2, subject=?3, body=?4 WHERE id=?1", params![t.id, t.name, t.subject, t.body])?;
+            Ok(t.id)
+        }
+    }
+
+    pub fn delete_template(&self, id: i64) -> Result<()> {
+        self.conn.execute("DELETE FROM templates WHERE id=?1", [id])?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn input(name: &str, email: Option<&str>, phone: Option<&str>, skills: &[&str]) -> CandidateInput {
+        CandidateInput {
+            name: name.into(),
+            email: email.map(Into::into),
+            phone: phone.map(Into::into),
+            skills: skills.iter().map(|s| s.to_string()).collect(),
+            resume_text: format!("{name} resume"),
+            source: "test".into(),
+            source_ref: name.into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn merges_by_email_and_phone() {
+        let db = Db::open_in_memory().unwrap();
+        let (a, m1) = db.upsert_candidate(&input("Asha Rao", Some("Asha@X.com"), None, &["rust"])).unwrap();
+        let (b, m2) = db.upsert_candidate(&input("A. Rao", Some("asha@x.com"), Some("+91 98765 43210"), &["sql"])).unwrap();
+        let (c, m3) = db.upsert_candidate(&input("Asha", None, Some("09876543210"), &["docker"])).unwrap();
+        assert!(!m1 && m2 && m3);
+        assert_eq!(a, b);
+        assert_eq!(a, c);
+        let got = db.candidate(a).unwrap();
+        assert_eq!(got.name, "Asha Rao");
+        assert_eq!(got.skills, vec!["docker", "rust", "sql"]);
+        assert_eq!(got.sources.len(), 3);
+    }
+
+    #[test]
+    fn pipeline_stages_and_history() {
+        let mut db = Db::open_in_memory().unwrap();
+        db.actor = "hr1".into();
+        let job = crate::parse::parse_jd("Dev", "Requirements:\nRust", &[]);
+        let jid = db.insert_job(&job).unwrap();
+        let (cid, _) = db.upsert_candidate(&input("Asha Rao", Some("a@x.com"), None, &["rust"])).unwrap();
+        assert!(db.set_stage(jid, cid, "Shortlisted").is_err());
+        db.save_score(jid, cid, &ScoreResult { score: 70.0, ..Default::default() }).unwrap();
+        db.set_stage(jid, cid, "Shortlisted").unwrap();
+        assert!(db.set_stage(jid, cid, "Bogus").is_err());
+        let rows = db.ranked(jid, 0.0, Some("Shortlisted")).unwrap();
+        assert_eq!(rows.len(), 1);
+        let log = db.audit_log(10).unwrap();
+        assert!(log.iter().any(|l| l["action"] == "stage_changed" && l["user"] == "hr1"));
+    }
+}

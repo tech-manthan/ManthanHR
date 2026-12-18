@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sidebar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<nav aria-label="Main" style="width:240px;min-height:900px;box-sizing:border-box;background:#0F1629;color:#C1C7D6;font-family:Inter,sans-serif;display:flex;flex-direction:column;gap:4px;padding:20px 12px">
+<a href="Dashboard.dc.html" style="display:flex;align-items:center;gap:10px;padding:4px 8px 20px;text-decoration:none"><span style="width:32px;height:32px;border-radius:8px;background:#4F46E5;color:#fff;display:inline-flex;align-items:center;justify-content:center;font:700 16px Inter,sans-serif">S</span><span style="font:600 18px/24px Inter,sans-serif;color:#fff">Shortlist</span></a>
+<sc-for list="{{items}}" as="item" hint-placeholder-count="13">
+<sc-if value="{{item.head}}" hint-placeholder-val="{{false}}"><div style="font:600 11px/14px Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#8B93A7;padding:16px 10px 6px">{{item.label}}</div></sc-if>
+<sc-if value="{{item.link}}" hint-placeholder-val="{{true}}"><a href="{{item.href}}" style="{{item.st}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{item.d}}"/></svg>{{item.label}}</a></sc-if>
+</sc-for>
+<div style="margin-top:auto;padding:12px;border-radius:10px;background:#1A2340;display:flex;align-items:center;gap:10px">
+<span style="width:32px;height:32px;border-radius:8px;background:#0D9488;color:#fff;display:inline-flex;align-items:center;justify-content:center;font:700 13px Inter,sans-serif">AT</span>
+<span style="display:flex;flex-direction:column;min-width:0"><span style="font:600 13px/18px Inter,sans-serif;color:#fff">Acme Technologies</span><span style="font:400 12px/16px Inter,sans-serif;color:#98A2B3">Growth plan · Switch</span></span>
+</div>
+</nav>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"active":{"editor":"enum","options":["Dashboard","Jobs","Candidates","Pipeline","Interviews","Intake sources","AI agents","Analytics","Feature flags","Roles & audit","Billing","Settings"],"default":"Dashboard"},"$preview":{"width":240,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+const a = this.props.active ?? 'Dashboard';
+const L = [
+['Dashboard','Dashboard.dc.html','M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z'],
+['Jobs','Jobs.dc.html','M3 7h18v13H3zM8 7V4h8v3M3 12h18'],
+['Candidates','Candidates.dc.html','M16 21v-2a4 4 0 0 0-8 0v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8'],
+['Pipeline','Pipeline.dc.html','M3 3h18v18H3zM9 3v18M15 3v18'],
+['Interviews','Interviews.dc.html','M3 6h12v12H3zM15 10l6-4v12l-6-4'],
+['Intake sources','Intake.dc.html','M3 13l3-9h12l3 9v7H3zM3 13h5l1 3h6l1-3h5'],
+['AI agents','Agents.dc.html','M5 8h14v12H5zM12 4v4M9 13h.01M15 13h.01M9 17h6'],
+['Analytics','Dashboard.dc.html','M3 3v18h18M7 15l4-4 3 3 5-6'],
+['Admin'],
+['Feature flags','Flags.dc.html','M5 21V4h11l-1 4 1 4H5'],
+['Roles & audit','Roles.dc.html','M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z'],
+['Billing','Billing.dc.html','M2 6h20v13H2zM2 10h20'],
+['Settings','Setup.dc.html','M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M14 4v4M10 10v4M16 16v4']
+];
+const base = 'display:flex;align-items:center;gap:10px;min-height:38px;padding:0 10px;border-radius:8px;text-decoration:none;font:500 14px/20px Inter,sans-serif;';
+const items = L.map(([label,href,d]) => href ? { link:true, head:false, label, href, d, st: base + (label===a ? 'background:#1E2A4A;color:#fff' : 'color:#C1C7D6') } : { link:false, head:true, label });
+return { items };
+}
+}
+</script>
+</body>
+</html>

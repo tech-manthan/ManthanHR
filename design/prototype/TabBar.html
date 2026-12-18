@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TabBar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<nav aria-label="Tabs" style="width:390px;height:84px;box-sizing:border-box;background:#fff;border-top:1px solid #E4E7EC;display:flex;justify-content:space-around;align-items:flex-start;padding:10px 8px 0;font-family:Inter,sans-serif">
+<sc-for list="{{items}}" as="item" hint-placeholder-count="4">
+<a href="{{item.href}}" style="{{item.st}}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{item.d}}"/></svg>{{item.label}}</a>
+</sc-for>
+</nav>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"active":{"editor":"enum","options":["Home","Candidates","Pipeline","Schedule"],"default":"Home"},"$preview":{"width":390,"height":84}}'>
+class Component extends DCLogic {
+renderVals() {
+const a = this.props.active ?? 'Home';
+const L = [
+['Home','MHome.dc.html','M3 11l9-8 9 8v10H3z'],
+['Candidates','MCandidates.dc.html','M16 21v-2a4 4 0 0 0-8 0v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8'],
+['Pipeline','MPipeline.dc.html','M3 3h18v18H3zM9 3v18M15 3v18'],
+['Schedule','MSchedule.dc.html','M3 5h18v16H3zM3 10h18M8 3v4M16 3v4']
+];
+const items = L.map(([label,href,d]) => ({label, href, d, st: 'display:flex;flex-direction:column;align-items:center;gap:4px;min-width:64px;text-decoration:none;font:600 11px/14px Inter,sans-serif;color:' + (label===a ? '#4F46E5' : '#667085')}));
+return { items };
+}
+}
+</script>
+</body>
+</html>

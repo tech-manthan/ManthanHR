@@ -1,0 +1,56 @@
+export function initials(name: string): string {
+  const parts = (name || '?').trim().split(/\s+/).filter(Boolean);
+  return ((parts[0]?.[0] || '?') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
+}
+
+export function scoreClass(score: number): string {
+  return score >= 75 ? 'sc' : score >= 50 ? 'sc m' : 'sc l';
+}
+
+const dtf = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const dtt = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+const tf = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+
+export const fmt = {
+  date: (s?: string | null) => (s ? dtf.format(new Date(s)) : ''),
+  dateTime: (s?: string | null) => (s ? dtt.format(new Date(s)) : ''),
+  time: (s?: string | null) => (s ? tf.format(new Date(s)) : ''),
+  ago: (s?: string | null) => {
+    if (!s) return '';
+    const mins = Math.round((Date.now() - new Date(s).getTime()) / 60000);
+    if (mins < 1) return 'just now';
+    if (mins < 60) return `${mins} min ago`;
+    const h = Math.round(mins / 60);
+    if (h < 24) return `${h} h ago`;
+    const d = Math.round(h / 24);
+    return d < 14 ? `${d}d ago` : dtf.format(new Date(s));
+  },
+  size: (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`),
+};
+
+export function sameDay(a: Date, b: Date) {
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+}
+
+/** "2026-12-21T10:00" in the browser's own time, for datetime-local inputs. */
+export function toLocalInput(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+export function sourceLabel(s: string): string {
+  const map: Record<string, string> = {
+    upload: 'Upload', careers: 'Careers page', careers_page: 'Careers page', csv: 'CSV import', import: 'Sheet import',
+    imap: 'Email inbox', email: 'Email inbox', google_forms: 'Google Forms', microsoft_forms: 'Microsoft Forms', api: 'Form link', manual: 'Added by hand',
+  };
+  return map[s] || s.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+}
+
+export function stageBadge(stage: string): string {
+  const m: Record<string, string> = { New: 'bd', Shortlisted: 'bd b', Contacted: 'bd t', Interview: 'bd b', Offer: 'bd y', Hired: 'bd g', Rejected: 'bd r' };
+  return m[stage] || 'bd';
+}
+
+export function splitList(s: string): string[] {
+  return s.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
+}

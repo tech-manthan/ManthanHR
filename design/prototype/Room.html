@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Live interview room</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}*{box-sizing:border-box}
+a{color:#4338CA;text-decoration:none}a:hover{color:#3730A3}
+.card{background:#fff;border:1px solid #E4E7EC;border-radius:12px;padding:20px;box-shadow:0 1px 2px rgba(16,24,40,.05)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 16px;border-radius:8px;background:#4F46E5;color:#fff;font:600 14px/20px Inter,sans-serif;border:1px solid #4F46E5;cursor:pointer;white-space:nowrap}
+a.btn,a.btn:hover{color:#fff}.btn:hover{background:#4338CA}
+.btn.s,a.btn.s{background:#fff;color:#1D2939;border-color:#D0D5DD}.btn.s:hover{background:#F9FAFB}
+.btn.d,a.btn.d{background:#D92D20;border-color:#D92D20;color:#fff}.btn.sm{min-height:32px;padding:0 12px;font-size:13px}
+.bd{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:999px;font:500 12px/16px Inter,sans-serif;background:#F2F4F7;color:#344054;white-space:nowrap}
+.bd.g{background:#ECFDF3;color:#067647}.bd.y{background:#FFFAEB;color:#B54708}.bd.r{background:#FEF3F2;color:#B42318}.bd.b{background:#EEF2FF;color:#4338CA}.bd.t{background:#F0FDFA;color:#0F766E}
+.sc{display:inline-flex;align-items:center;justify-content:center;min-width:40px;height:28px;padding:0 6px;border-radius:8px;font:700 13px/16px Inter,sans-serif;background:#ECFDF3;color:#067647}.sc.m{background:#FFFAEB;color:#B54708}.sc.l{background:#FEF3F2;color:#B42318}
+.av{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:999px;background:#E0E7FF;color:#3730A3;font:600 13px/16px Inter,sans-serif;flex:none}
+.mu{color:#667085}.h1{margin:0;font:600 24px/32px Inter,sans-serif;color:#101828}.h3{margin:0;font:600 16px/24px Inter,sans-serif;color:#101828}.ov{font:600 11px/14px Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#667085}
+.f{display:flex;flex-direction:column;gap:6px;font:500 13px/16px Inter,sans-serif;color:#344054}
+.f input,.f select,.f textarea{font:400 14px/20px Inter,sans-serif;color:#101828;border:1px solid #D0D5DD;border-radius:8px;padding:9px 12px;background:#fff;width:100%}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font:400 14px/20px Inter,sans-serif;color:#101828}
+.t th{text-align:left;font:600 12px/16px Inter,sans-serif;color:#475467;padding:10px 16px;background:#F9FAFB;border-bottom:1px solid #E4E7EC}
+.t td{padding:12px 16px;border-bottom:1px solid #EAECF0;vertical-align:middle}.t tbody tr:last-child td{border-bottom:0}
+.tg{position:relative;display:inline-block;width:36px;height:20px;border-radius:999px;background:#D0D5DD;flex:none}.tg::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:999px;background:#fff}.tg.on{background:#4F46E5}.tg.on::after{left:18px}
+</style>
+</helmet>
+<div style="width:100%;min-height:100vh;background:#0B1020;color:#E4E7EC;display:flex;flex-direction:column">
+<header style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:14px 24px;border-bottom:1px solid #1F2A44">
+<a href="Interviews.dc.html" style="color:#A5B4FC;font:600 13px Inter,sans-serif">← Interviews</a>
+<span style="flex:1;font:600 15px Inter,sans-serif;color:#fff">Priya Raman · Backend Engineer · Technical round</span>
+<span class="bd r" style="display:inline-flex;gap:6px;align-items:center"><span style="width:8px;height:8px;border-radius:50%;background:#DC2626"></span>Recording · 18:42</span>
+<span class="bd t">Candidate agreed to recording and AI notes</span>
+</header>
+<div style="flex:1;display:flex;flex-wrap:wrap;gap:20px;padding:20px 24px">
+<div style="flex:2 1 640px;display:flex;flex-direction:column;gap:16px">
+<div style="position:relative;flex:1;min-height:420px;border-radius:16px;background:linear-gradient(160deg,#1E293B,#0F172A);display:flex;align-items:center;justify-content:center">
+<span style="width:120px;height:120px;border-radius:50%;background:#4F46E5;display:flex;align-items:center;justify-content:center;font:600 40px Inter,sans-serif;color:#fff">PR</span>
+<span style="position:absolute;left:16px;bottom:16px;background:rgba(0,0,0,.5);padding:6px 10px;border-radius:8px;font:500 13px Inter,sans-serif">Priya Raman · speaking</span>
+<div style="position:absolute;right:16px;bottom:16px;display:flex;gap:10px">
+<div style="width:180px;height:112px;border-radius:12px;background:#1F2A44;display:flex;align-items:center;justify-content:center;font:600 13px Inter,sans-serif">Meera S. (you)</div>
+<div style="width:180px;height:112px;border-radius:12px;background:#1F2A44;display:flex;flex-direction:column;gap:6px;align-items:center;justify-content:center;font:600 13px Inter,sans-serif"><span style="width:32px;height:32px;border-radius:50%;background:#0D9488;display:flex;align-items:center;justify-content:center">AI</span>Shortlist note-taker</div>
+</div>
+</div>
+<div style="display:flex;justify-content:center;gap:12px">
+<a href="#" class="btn s" style="background:#1F2A44;color:#fff;border-color:#334155">Mute</a>
+<a href="#" class="btn s" style="background:#1F2A44;color:#fff;border-color:#334155">Camera</a>
+<a href="#" class="btn s" style="background:#1F2A44;color:#fff;border-color:#334155">Share screen</a>
+<a href="#" class="btn s" style="background:#1F2A44;color:#fff;border-color:#334155">Pause AI notes</a>
+<a href="Candidate.dc.html" class="btn d">Leave call</a>
+</div>
+</div>
+<aside style="flex:1 1 340px;display:flex;flex-direction:column;gap:16px">
+<section style="background:#111827;border:1px solid #1F2A44;border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0;font:600 15px Inter,sans-serif;color:#fff">Live notes</h2><span class="bd t">AI agent</span></div>
+<div style="display:flex;flex-direction:column;gap:10px;font:400 13px/19px Inter,sans-serif">
+<p style="margin:0"><b style="color:#A5B4FC">14:05</b> Walked through a Rust queue service handling about 40k jobs a minute.</p>
+<p style="margin:0"><b style="color:#A5B4FC">15:30</b> Explained retries with backoff and idempotency keys clearly.</p>
+<p style="margin:0"><b style="color:#A5B4FC">17:10</b> Less sure about Postgres partitioning. Worth a follow-up.</p>
+</div>
+</section>
+<section style="background:#111827;border:1px solid #1F2A44;border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:10px">
+<h2 style="margin:0;font:600 15px Inter,sans-serif;color:#fff">Scorecard so far</h2>
+<div style="display:flex;justify-content:space-between;font:400 13px Inter,sans-serif"><span>System design</span><span class="sc">4 / 5</span></div>
+<div style="display:flex;justify-content:space-between;font:400 13px Inter,sans-serif"><span>Rust</span><span class="sc">5 / 5</span></div>
+<div style="display:flex;justify-content:space-between;font:400 13px Inter,sans-serif"><span>Databases</span><span class="sc m">3 / 5</span></div>
+</section>
+<section style="background:#111827;border:1px solid #1F2A44;border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:8px">
+<h2 style="margin:0;font:600 15px Inter,sans-serif;color:#fff">Suggested next question</h2>
+<p style="margin:0;font:400 13px/19px Inter,sans-serif">How would you split a 2 TB events table so that monthly reports stay fast?</p>
+</section>
+</aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

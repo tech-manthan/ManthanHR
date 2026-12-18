@@ -1,0 +1,62 @@
+"""Keeps the transcript in memory and writes the summary at the end."""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+from typing import Any
+
+import httpx
+
+from .providers import openai_base
+
+SUMMARY_RULES = (
+    "You write interview notes for a hiring team. Summarise what the candidate said "
+    "about their experience and skills, the questions asked, and open points to follow up. "
+    "Quote facts only from the transcript. Do not give a hiring decision, a score or any "
+    "opinion about the candidate's age, gender, religion, caste, health, family or other "
+    "personal traits."
+)
+
+
+@dataclass
+class Line:
+    at: float
+    speaker: str
+    text: str
+
+
+@dataclass
+class Transcript:
+    lines: list[Line] = field(default_factory=list)
+
+    def add(self, speaker: str, text: str) -> None:
+        text = text.strip()
+        if text:
+            self.lines.append(Line(time.time(), speaker, text))
+
+    def clear(self) -> None:
+        self.lines.clear()
+
+    def text(self) -> str:
+        if not self.lines:
+            return ""
+        start = self.lines[0].at
+        out = []
+        for ln in self.lines:
+            m, s = divmod(int(ln.at - start), 60)
+            out.append(f"[{m:02d}:{s:02d}] {ln.speaker}: {ln.text}")
+        return "\n".join(out)
+
+
+async def summarise(client: httpx.AsyncClient, provider: dict[str, Any], model: str, instructions: str, transcript: str) -> str:
+    system = SUMMARY_RULES + ("\n\nThe company's notes for you:\n" + instructions if instructions.strip() else "")
+    headers = {"authorization": f"Bearer {provider.get('api_key') or 'none'}"}
+    r = await client.post(
+        openai_base(provider) + "/chat/completions",
+        headers=headers,
+        json={"model": model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": transcript[-200_000:]}]},
+        timeout=120,
+    )
+    r.raise_for_status()
+    return r.json()["choices"][0]["message"]["content"].strip()

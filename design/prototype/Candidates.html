@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Candidates</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}*{box-sizing:border-box}
+a{color:#4338CA;text-decoration:none}a:hover{color:#3730A3}
+.card{background:#fff;border:1px solid #E4E7EC;border-radius:12px;padding:20px;box-shadow:0 1px 2px rgba(16,24,40,.05)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 16px;border-radius:8px;background:#4F46E5;color:#fff;font:600 14px/20px Inter,sans-serif;border:1px solid #4F46E5;cursor:pointer;white-space:nowrap}
+a.btn,a.btn:hover{color:#fff}.btn:hover{background:#4338CA}
+.btn.s,a.btn.s{background:#fff;color:#1D2939;border-color:#D0D5DD}.btn.s:hover{background:#F9FAFB}
+.btn.d,a.btn.d{background:#D92D20;border-color:#D92D20;color:#fff}.btn.sm{min-height:32px;padding:0 12px;font-size:13px}
+.bd{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:999px;font:500 12px/16px Inter,sans-serif;background:#F2F4F7;color:#344054;white-space:nowrap}
+.bd.g{background:#ECFDF3;color:#067647}.bd.y{background:#FFFAEB;color:#B54708}.bd.r{background:#FEF3F2;color:#B42318}.bd.b{background:#EEF2FF;color:#4338CA}.bd.t{background:#F0FDFA;color:#0F766E}
+.sc{display:inline-flex;align-items:center;justify-content:center;min-width:40px;height:28px;padding:0 6px;border-radius:8px;font:700 13px/16px Inter,sans-serif;background:#ECFDF3;color:#067647}.sc.m{background:#FFFAEB;color:#B54708}.sc.l{background:#FEF3F2;color:#B42318}
+.av{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:999px;background:#E0E7FF;color:#3730A3;font:600 13px/16px Inter,sans-serif;flex:none}
+.mu{color:#667085}.h1{margin:0;font:600 24px/32px Inter,sans-serif;color:#101828}.h3{margin:0;font:600 16px/24px Inter,sans-serif;color:#101828}.ov{font:600 11px/14px Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#667085}
+.f{display:flex;flex-direction:column;gap:6px;font:500 13px/16px Inter,sans-serif;color:#344054}
+.f input,.f select,.f textarea{font:400 14px/20px Inter,sans-serif;color:#101828;border:1px solid #D0D5DD;border-radius:8px;padding:9px 12px;background:#fff;width:100%}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font:400 14px/20px Inter,sans-serif;color:#101828}
+.t th{text-align:left;font:600 12px/16px Inter,sans-serif;color:#475467;padding:10px 16px;background:#F9FAFB;border-bottom:1px solid #E4E7EC}
+.t td{padding:12px 16px;border-bottom:1px solid #EAECF0;vertical-align:middle}.t tbody tr:last-child td{border-bottom:0}
+.tg{position:relative;display:inline-block;width:36px;height:20px;border-radius:999px;background:#D0D5DD;flex:none}.tg::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:999px;background:#fff}.tg.on{background:#4F46E5}.tg.on::after{left:18px}
+</style>
+</helmet>
+<div style="min-height:900px;display:flex;flex-wrap:wrap;align-items:stretch;background:#F6F7FB;font-family:Inter,sans-serif;color:#101828">
+<dc-import name="Sidebar" active="Candidates" hint-size="240px,900px"></dc-import>
+<div style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column">
+<dc-import name="Topbar" hint-size="100%,64px"></dc-import>
+<main style="width:100%;max-width:1240px;box-sizing:border-box;padding:28px 32px 40px;display:flex;flex-direction:column;gap:24px">
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center"><div style="flex:1 1 300px"><h1 class="h1">Candidates for Backend Engineer</h1><p class="mu" style="margin:4px 0 0;font:400 14px Inter,sans-serif">142 applicants, ranked against the job description. Updated 4 minutes ago.</p></div><a class="btn s" href="#">Export to Excel</a><a class="btn" href="Intake.dc.html">Add candidates</a></div>
+<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#FFFAEB;border:1px solid #FEDF89;color:#93370D;border-radius:10px;padding:12px 16px;font:400 14px/20px Inter,sans-serif"><span style="flex:1 1 300px">3 possible duplicates found. The same person applied through Gmail and the careers page.</span><a class="btn s sm" href="#">Review and merge</a></div>
+<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+<span class="bd b" style="height:32px;padding:0 12px;font-size:13px">All 142</span><span class="bd" style="height:32px;padding:0 12px;font-size:13px">Score 80 and up · 38</span><span class="bd" style="height:32px;padding:0 12px;font-size:13px">New · 71</span><span class="bd" style="height:32px;padding:0 12px;font-size:13px">Source</span><span class="bd" style="height:32px;padding:0 12px;font-size:13px">Location</span><span class="bd" style="height:32px;padding:0 12px;font-size:13px">Experience</span>
+<span style="flex:1"></span><span class="mu" style="font:500 13px Inter,sans-serif">Sort: best match</span>
+</div>
+<section class="card" style="padding:0;overflow:hidden"><div style="overflow-x:auto"><table class="t" style="min-width:980px">
+<thead><tr><th scope="col" style="width:4%"><br></th><th scope="col" style="width:28%">Candidate</th><th scope="col" style="width:22%">Match score</th><th scope="col" style="width:14%">Source</th><th scope="col" style="width:11%">Location</th><th scope="col" style="width:12%">Stage</th><th scope="col" style="width:9%">Applied</th></tr></thead>
+<tbody>
+<tr><td><input type="checkbox" aria-label="Select Priya Raman"></td><th scope="row" style="text-align:left;font-weight:400"><a href="Candidate.dc.html" style="display:flex;align-items:center;gap:10px;color:#101828"><span class="av">PR</span><span style="display:flex;flex-direction:column;min-width:0"><span style="font-weight:600">Priya Raman</span><span class="mu" style="font-size:12px;line-height:16px">Senior Backend Engineer at Zeta</span></span></a></th><td><span style="display:flex;align-items:center;gap:8px"><span class="sc">94</span><span class="mu" style="font-size:12px;line-height:16px">10 of 10 skills, 6 yrs</span></span></td><td>Careers page</td><td>Bengaluru</td><td><span class="bd b">Interview</span></td><td class="mu">2d</td></tr>
+<tr><td><input type="checkbox" aria-label="Select Vikram Rao"></td><th scope="row" style="text-align:left;font-weight:400"><a href="Candidate.dc.html" style="display:flex;align-items:center;gap:10px;color:#101828"><span class="av">VR</span><span style="display:flex;flex-direction:column;min-width:0"><span style="font-weight:600">Vikram Rao</span><span class="mu" style="font-size:12px;line-height:16px">Backend Engineer at Razorpay</span></span></a></th><td><span style="display:flex;align-items:center;gap:8px"><span class="sc">89</span><span class="mu" style="font-size:12px;line-height:16px">9 of 10 skills, 5 yrs</span></span></td><td>Gmail</td><td>Bengaluru</td><td><span class="bd t">Screening</span></td><td class="mu">3d</td></tr>
+<tr><td><input type="checkbox" aria-label="Select Ananya Nair"></td><th scope="row" style="text-align:left;font-weight:400"><a href="Candidate.dc.html" style="display:flex;align-items:center;gap:10px;color:#101828"><span class="av">AN</span><span style="display:flex;flex-direction:column;min-width:0"><span style="font-weight:600">Ananya Nair</span><span class="mu" style="font-size:12px;line-height:16px">Software Engineer II at Flipkart</span></span></a></th><td><span style="display:flex;align-items:center;gap:8px"><span class="sc m">84</span><span class="mu" style="font-size:12px;line-height:16px">8 of 10 skills, 4 yrs</span></span></td><td>Google Forms</td><td>Kochi</td><td><span class="bd t">Screening</span></td><td class="mu">3d</td></tr>
+<tr><td><input type="checkbox" aria-label="Select Rohan Kulkarni"></td><th scope="row" style="text-align:left;font-weight:400"><a href="Candidate.dc.html" style="display:flex;align-items:center;gap:10px;color:#101828"><span class="av">RK</span><span style="display:flex;flex-direction:column;min-width:0"><span style="font-weight:600">Rohan Kulkarni</span><span class="mu" style="font-size:12px;line-height:16px">Platform Engineer at Freshworks</span></span></a></th><td><span style="display:flex;align-items:center;gap:8px"><span class="sc m">81</span><span class="mu" style="font-size:12px;line-height:16px">8 of 10 skills, 7 yrs</span></span></td><td>Agency: TalentBridge</td><td>Pune</td><td><span class="bd ">New</span></td><td class="mu">4d</td></tr>
+<tr><td><input type="checkbox" aria-label="Select Fatima Shaikh"></td><th scope="row" style="text-align:left;font-weight:400"><a href="Candidate.dc.html" style="display:flex;align-items:center;gap:10px;color:#101828"><span class="av">FS</span><span style="display:flex;flex-direction:column;min-width:0"><span style="font-weight:600">Fatima Shaikh</span><span class="mu" style="font-size:12px;line-height:16px">Backend Developer at Juspay</span></span></a></th><td><span style="display:flex;align-items:center;gap:8px"><span class="sc m">77</span><span class="mu" style="font-size:12px;line-height:16px">7 of 10 skills, 4 yrs</span></span></td><td>Upload</td><td>Bengaluru</td><td><span class="bd ">New</span></td><td class="mu">5d</td></tr>
+<tr><td><input type="checkbox" aria-label="Select Karan Iyer"></td><th scope="row" style="text-align:left;font-weight:400"><a href="Candidate.dc.html" style="display:flex;align-items:center;gap:10px;color:#101828"><span class="av">KI</span><span style="display:flex;flex-direction:column;min-width:0"><span style="font-weight:600">Karan Iyer</span><span class="mu" style="font-size:12px;line-height:16px">Go Developer at Groww</span></span></a></th><td><span style="display:flex;align-items:center;gap:8px"><span class="sc m">72</span><span class="mu" style="font-size:12px;line-height:16px">6 of 10 skills, 3 yrs</span></span></td><td>Careers page</td><td>Chennai</td><td><span class="bd ">New</span></td><td class="mu">5d</td></tr>
+<tr><td><input type="checkbox" aria-label="Select Divya Menon"></td><th scope="row" style="text-align:left;font-weight:400"><a href="Candidate.dc.html" style="display:flex;align-items:center;gap:10px;color:#101828"><span class="av">DM</span><span style="display:flex;flex-direction:column;min-width:0"><span style="font-weight:600">Divya Menon</span><span class="mu" style="font-size:12px;line-height:16px">Java Engineer at Infosys</span></span></a></th><td><span style="display:flex;align-items:center;gap:8px"><span class="sc l">64</span><span class="mu" style="font-size:12px;line-height:16px">5 of 10 skills, 5 yrs</span></span></td><td>MS Forms</td><td>Hyderabad</td><td><span class="bd ">New</span></td><td class="mu">6d</td></tr>
+<tr><td><input type="checkbox" aria-label="Select Aman Singh"></td><th scope="row" style="text-align:left;font-weight:400"><a href="Candidate.dc.html" style="display:flex;align-items:center;gap:10px;color:#101828"><span class="av">AS</span><span style="display:flex;flex-direction:column;min-width:0"><span style="font-weight:600">Aman Singh</span><span class="mu" style="font-size:12px;line-height:16px">Junior Developer at TCS</span></span></a></th><td><span style="display:flex;align-items:center;gap:8px"><span class="sc l">48</span><span class="mu" style="font-size:12px;line-height:16px">3 of 10 skills, 2 yrs</span></span></td><td>CSV import</td><td>Noida</td><td><span class="bd r">Rejected</span></td><td class="mu">1w</td></tr>
+</tbody></table></div>
+<div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-top:1px solid #EAECF0;font:400 13px Inter,sans-serif;color:#475467"><span>Showing 1 to 8 of 142</span><span style="display:flex;gap:8px"><a class="btn s sm" href="#">Previous</a><a class="btn s sm" href="#">Next</a></span></div>
+</section>
+<p class="mu" style="margin:0;font:400 12px/16px Inter,sans-serif">Scores come from the resume text only. Names, photos and age are hidden from the score when blind screening is on.</p>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

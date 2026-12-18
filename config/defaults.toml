@@ -1,0 +1,169 @@
+# Default feature flags and config values, kept in Git.
+#
+# The server reads this file at start-up. Values saved in the database win
+# over these, in this order (first match wins):
+#   user  >  company (org)  >  plan  >  platform  >  this file
+#
+# kind = "feature"  -> an on/off switch (value is true or false)
+# kind = "config"   -> any value (number, text, list)
+# admin_editable    -> whether a company admin may change it in Settings
+
+[flags."intake.careers_page"]
+kind = "feature"
+default = true
+admin_editable = true
+description = "Public careers page with an apply form"
+
+[flags."intake.manual_upload"]
+kind = "feature"
+default = true
+admin_editable = true
+description = "Upload resumes one by one, in bulk, or as a ZIP"
+
+[flags."intake.csv_import"]
+kind = "feature"
+default = true
+admin_editable = true
+description = "Import applicants from a CSV or Excel export (Naukri, LinkedIn, Indeed)"
+
+[flags."intake.imap"]
+kind = "feature"
+default = true
+admin_editable = true
+description = "Read resumes from an email inbox over IMAP"
+
+[flags."pipeline.board"]
+kind = "feature"
+default = true
+admin_editable = true
+description = "Drag-and-drop pipeline board"
+
+[flags."screening.blind_mode"]
+kind = "feature"
+default = false
+admin_editable = true
+description = "Hide names, contact details and photos while screening"
+
+[flags."dedupe.auto_merge"]
+kind = "feature"
+default = true
+admin_editable = true
+description = "Merge the same person arriving twice, matched on email or phone"
+
+[flags."export.xlsx"]
+kind = "feature"
+default = true
+admin_editable = true
+description = "Download shortlists as Excel"
+
+[flags."integrations.webhook"]
+kind = "feature"
+default = false
+admin_editable = true
+description = "Send events (new applicant, stage change) to a webhook such as n8n"
+
+[flags."interviews.live"]
+kind = "feature"
+default = false
+admin_editable = false
+description = "Live LiveKit interviews with an AI note-taker (phase 2)"
+
+[flags."integrations.webhook_url"]
+kind = "config"
+default = ""
+admin_editable = true
+description = "Address that receives event webhooks"
+
+[flags."limits.max_upload_mb"]
+kind = "config"
+default = 20
+admin_editable = false
+description = "Largest single upload, in MB"
+
+[flags."limits.max_jobs"]
+kind = "config"
+default = 1000
+admin_editable = false
+description = "Most open jobs a company can have"
+
+[flags."limits.max_users"]
+kind = "config"
+default = 1000
+admin_editable = false
+description = "Most team members a company can have"
+
+[flags."pipeline.stages"]
+kind = "config"
+default = ["New", "Shortlisted", "Contacted", "Interview", "Offer", "Hired", "Rejected"]
+admin_editable = true
+description = "Pipeline stages, in board order"
+
+[flags."intake.imap_poll_minutes"]
+kind = "config"
+default = 15
+admin_editable = true
+description = "How often connected inboxes are checked"
+
+# Plans set values above the file defaults. A company on a plan gets these
+# unless its own settings say otherwise. Prices and billing come later.
+[plans.trial]
+"limits.max_jobs" = 3
+"limits.max_users" = 3
+
+[plans.starter]
+"limits.max_jobs" = 10
+"limits.max_users" = 5
+
+[plans.growth]
+"limits.max_jobs" = 50
+"limits.max_users" = 25
+"interviews.live" = true
+"ai.agents" = true
+
+[plans.enterprise]
+"interviews.live" = true
+"ai.agents" = true
+
+# ---- Phase 2 ----
+
+[flags."intake.api"]
+kind = "feature"
+default = true
+admin_editable = true
+description = "Receive applicants by API key: Google Forms, Microsoft Forms, Typeform, Jotform, n8n or any tool that sends JSON"
+
+[flags."outreach.templates"]
+kind = "feature"
+default = true
+admin_editable = true
+description = "Message templates that draft emails and WhatsApp messages for HR to review and send themselves"
+
+[flags."interviews.scheduling"]
+kind = "feature"
+default = true
+admin_editable = true
+description = "Schedule interviews, invite interviewers and candidates, and collect scorecards"
+
+[flags."interviews.recording"]
+kind = "feature"
+default = false
+admin_editable = true
+description = "Allow interviews to be recorded or transcribed, only after every participant agrees"
+
+[flags."ai.providers"]
+kind = "feature"
+default = true
+admin_editable = true
+description = "Let the company add its own AI model providers (paid or free, including local models)"
+
+[flags."ai.agents"]
+kind = "feature"
+default = false
+admin_editable = false
+description = "AI agents in interviews (note-taker, screener); needs a LiveKit server"
+
+[flags."interviews.recording_consent_text"]
+kind = "config"
+default = "This interview may be recorded and transcribed to help the hiring team make a fair decision. An AI note-taker may be present and will introduce itself. You can say no and still take part in the interview."
+admin_editable = true
+description = "What participants are asked to agree to before recording or transcription starts"

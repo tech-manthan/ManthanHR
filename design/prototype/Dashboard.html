@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dashboard</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}*{box-sizing:border-box}
+a{color:#4338CA;text-decoration:none}a:hover{color:#3730A3}
+.card{background:#fff;border:1px solid #E4E7EC;border-radius:12px;padding:20px;box-shadow:0 1px 2px rgba(16,24,40,.05)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 16px;border-radius:8px;background:#4F46E5;color:#fff;font:600 14px/20px Inter,sans-serif;border:1px solid #4F46E5;cursor:pointer;white-space:nowrap}
+a.btn,a.btn:hover{color:#fff}.btn:hover{background:#4338CA}
+.btn.s,a.btn.s{background:#fff;color:#1D2939;border-color:#D0D5DD}.btn.s:hover{background:#F9FAFB}
+.btn.d,a.btn.d{background:#D92D20;border-color:#D92D20;color:#fff}.btn.sm{min-height:32px;padding:0 12px;font-size:13px}
+.bd{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:999px;font:500 12px/16px Inter,sans-serif;background:#F2F4F7;color:#344054;white-space:nowrap}
+.bd.g{background:#ECFDF3;color:#067647}.bd.y{background:#FFFAEB;color:#B54708}.bd.r{background:#FEF3F2;color:#B42318}.bd.b{background:#EEF2FF;color:#4338CA}.bd.t{background:#F0FDFA;color:#0F766E}
+.sc{display:inline-flex;align-items:center;justify-content:center;min-width:40px;height:28px;padding:0 6px;border-radius:8px;font:700 13px/16px Inter,sans-serif;background:#ECFDF3;color:#067647}.sc.m{background:#FFFAEB;color:#B54708}.sc.l{background:#FEF3F2;color:#B42318}
+.av{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:999px;background:#E0E7FF;color:#3730A3;font:600 13px/16px Inter,sans-serif;flex:none}
+.mu{color:#667085}.h1{margin:0;font:600 24px/32px Inter,sans-serif;color:#101828}.h3{margin:0;font:600 16px/24px Inter,sans-serif;color:#101828}.ov{font:600 11px/14px Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#667085}
+.f{display:flex;flex-direction:column;gap:6px;font:500 13px/16px Inter,sans-serif;color:#344054}
+.f input,.f select,.f textarea{font:400 14px/20px Inter,sans-serif;color:#101828;border:1px solid #D0D5DD;border-radius:8px;padding:9px 12px;background:#fff;width:100%}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font:400 14px/20px Inter,sans-serif;color:#101828}
+.t th{text-align:left;font:600 12px/16px Inter,sans-serif;color:#475467;padding:10px 16px;background:#F9FAFB;border-bottom:1px solid #E4E7EC}
+.t td{padding:12px 16px;border-bottom:1px solid #EAECF0;vertical-align:middle}.t tbody tr:last-child td{border-bottom:0}
+.tg{position:relative;display:inline-block;width:36px;height:20px;border-radius:999px;background:#D0D5DD;flex:none}.tg::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:999px;background:#fff}.tg.on{background:#4F46E5}.tg.on::after{left:18px}
+</style>
+</helmet>
+<div style="min-height:900px;display:flex;flex-wrap:wrap;align-items:stretch;background:#F6F7FB;font-family:Inter,sans-serif;color:#101828">
+<dc-import name="Sidebar" active="Dashboard" hint-size="240px,900px"></dc-import>
+<div style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column">
+<dc-import name="Topbar" hint-size="100%,64px"></dc-import>
+<main style="width:100%;max-width:1240px;box-sizing:border-box;padding:28px 32px 40px;display:flex;flex-direction:column;gap:24px">
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center"><div style="flex:1 1 300px"><h1 class="h1">Good morning, Manthan</h1><p class="mu" style="margin:4px 0 0;font:400 14px Inter,sans-serif">Here is where hiring stands today at Acme Technologies.</p></div><a class="btn s" href="#">Export</a><a class="btn" href="Jobs.dc.html">New job</a></div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:20px">
+<div class="card" style="display:flex;flex-direction:column;gap:8px"><span class="mu" style="font:500 13px Inter,sans-serif">Open jobs</span><span style="font:700 30px/36px Inter,sans-serif">24</span><span style="display:flex;gap:8px;align-items:center;font:400 12px Inter,sans-serif;color:#667085"><span class="bd g">+3</span>2 closing this week</span></div>
+<div class="card" style="display:flex;flex-direction:column;gap:8px"><span class="mu" style="font:500 13px Inter,sans-serif">New applicants</span><span style="font:700 30px/36px Inter,sans-serif">318</span><span style="display:flex;gap:8px;align-items:center;font:400 12px Inter,sans-serif;color:#667085"><span class="bd g">+24%</span>last 7 days</span></div>
+<div class="card" style="display:flex;flex-direction:column;gap:8px"><span class="mu" style="font:500 13px Inter,sans-serif">Interviews this week</span><span style="font:700 30px/36px Inter,sans-serif">42</span><span style="display:flex;gap:8px;align-items:center;font:400 12px Inter,sans-serif;color:#667085"><span class="bd b">12 today</span>8 with AI notes</span></div>
+<div class="card" style="display:flex;flex-direction:column;gap:8px"><span class="mu" style="font:500 13px Inter,sans-serif">Time to hire</span><span style="font:700 30px/36px Inter,sans-serif">18 days</span><span style="display:flex;gap:8px;align-items:center;font:400 12px Inter,sans-serif;color:#667085"><span class="bd g">3 days faster</span>median, 90 days</span></div>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:20px">
+<section class="card" style="flex:999 1 480px;min-width:0;display:flex;flex-direction:column;gap:16px">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 class="h3">Applicants by source</h2><span class="bd">Last 30 days</span></div>
+<div role="img" aria-label="Applicants by source: careers page 412, Gmail 330, Google Forms 246, uploads 214, Microsoft Forms 138, agencies 98, CSV import 66" style="display:flex;align-items:flex-end;gap:16px;height:190px;padding-top:8px">
+<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;justify-content:flex-end;height:100%"><span style="font:600 12px Inter,sans-serif">412</span><span style="width:100%;max-width:48px;height:140px;background:#4F46E5;border-radius:6px 6px 0 0"></span></div>
+<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;justify-content:flex-end;height:100%"><span style="font:600 12px Inter,sans-serif">330</span><span style="width:100%;max-width:48px;height:112px;background:#4F46E5;border-radius:6px 6px 0 0"></span></div>
+<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;justify-content:flex-end;height:100%"><span style="font:600 12px Inter,sans-serif">246</span><span style="width:100%;max-width:48px;height:84px;background:#4F46E5;border-radius:6px 6px 0 0"></span></div>
+<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;justify-content:flex-end;height:100%"><span style="font:600 12px Inter,sans-serif">214</span><span style="width:100%;max-width:48px;height:73px;background:#4F46E5;border-radius:6px 6px 0 0"></span></div>
+<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;justify-content:flex-end;height:100%"><span style="font:600 12px Inter,sans-serif">138</span><span style="width:100%;max-width:48px;height:47px;background:#818CF8;border-radius:6px 6px 0 0"></span></div>
+<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;justify-content:flex-end;height:100%"><span style="font:600 12px Inter,sans-serif">98</span><span style="width:100%;max-width:48px;height:33px;background:#818CF8;border-radius:6px 6px 0 0"></span></div>
+<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;justify-content:flex-end;height:100%"><span style="font:600 12px Inter,sans-serif">66</span><span style="width:100%;max-width:48px;height:22px;background:#818CF8;border-radius:6px 6px 0 0"></span></div>
+</div>
+<div style="display:flex;gap:16px;border-top:1px solid #EAECF0;padding-top:8px;font:400 12px/16px Inter,sans-serif;color:#475467;text-align:center"><span style="flex:1">Careers page</span><span style="flex:1">Gmail</span><span style="flex:1">Google Forms</span><span style="flex:1">Uploads</span><span style="flex:1">MS Forms</span><span style="flex:1">Agencies</span><span style="flex:1">CSV</span></div>
+</section>
+<section class="card" style="flex:1 1 320px;display:flex;flex-direction:column;gap:14px">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 class="h3">Today's interviews</h2><a href="Interviews.dc.html" style="font:600 14px Inter,sans-serif">View all</a></div>
+<div style="display:flex;align-items:center;gap:12px"><span style="font:600 14px Inter,sans-serif;color:#475467;width:44px">10:00</span><span style="flex:1;display:flex;flex-direction:column"><span style="font:600 14px Inter,sans-serif">Priya Raman</span><span class="mu" style="font:400 12px Inter,sans-serif">Backend Engineer · AI notes on</span></span><a class="btn sm" href="Room.dc.html">Join</a></div>
+<div style="display:flex;align-items:center;gap:12px"><span style="font:600 14px Inter,sans-serif;color:#475467;width:44px">11:30</span><span style="flex:1;display:flex;flex-direction:column"><span style="font:600 14px Inter,sans-serif">Arjun Mehta</span><span class="mu" style="font:400 12px Inter,sans-serif">Product Designer</span></span><a class="btn s sm" href="Room.dc.html">Join</a></div>
+<div style="display:flex;align-items:center;gap:12px"><span style="font:600 14px Inter,sans-serif;color:#475467;width:44px">14:00</span><span style="flex:1;display:flex;flex-direction:column"><span style="font:600 14px Inter,sans-serif">Sara Khan</span><span class="mu" style="font:400 12px Inter,sans-serif">Data Analyst · AI notes on</span></span><a class="btn s sm" href="Room.dc.html">Join</a></div>
+<div style="display:flex;align-items:center;gap:12px"><span style="font:600 14px Inter,sans-serif;color:#475467;width:44px">16:30</span><span style="flex:1;display:flex;flex-direction:column"><span style="font:600 14px Inter,sans-serif">Vikram Rao</span><span class="mu" style="font:400 12px Inter,sans-serif">Backend Engineer · AI notes on</span></span><a class="btn s sm" href="Room.dc.html">Join</a></div>
+</section>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:20px">
+<section class="card" style="flex:999 1 480px;min-width:0;padding:0;overflow:hidden">
+<div style="display:flex;justify-content:space-between;align-items:center;padding:16px 20px"><h2 class="h3">Top matches this week</h2><a href="Candidates.dc.html" style="font:600 14px Inter,sans-serif">Open candidates</a></div>
+<div style="overflow-x:auto"><table class="t" style="min-width:560px">
+<thead><tr><th scope="col" style="width:46%">Candidate</th><th scope="col" style="width:22%">Job</th><th scope="col" style="width:14%">Score</th><th scope="col" style="width:18%">Stage</th></tr></thead>
+<tbody>
+<tr><th scope="row" style="text-align:left;font-weight:400"><a href="Candidate.dc.html" style="display:flex;align-items:center;gap:10px;color:#101828"><span class="av">PR</span><span style="display:flex;flex-direction:column"><span style="font-weight:600">Priya Raman</span><span class="mu" style="font-size:12px">Senior Backend Engineer at Zeta</span></span></a></th><td>Backend Engineer</td><td><span class="sc">94</span></td><td><span class="bd b">Interview</span></td></tr>
+<tr><th scope="row" style="text-align:left;font-weight:400"><a href="Candidate.dc.html" style="display:flex;align-items:center;gap:10px;color:#101828"><span class="av">VR</span><span style="display:flex;flex-direction:column"><span style="font-weight:600">Vikram Rao</span><span class="mu" style="font-size:12px">Backend Engineer at Razorpay</span></span></a></th><td>Backend Engineer</td><td><span class="sc">89</span></td><td><span class="bd t">Screening</span></td></tr>
+<tr><th scope="row" style="text-align:left;font-weight:400"><a href="Candidate.dc.html" style="display:flex;align-items:center;gap:10px;color:#101828"><span class="av">SK</span><span style="display:flex;flex-direction:column"><span style="font-weight:600">Sara Khan</span><span class="mu" style="font-size:12px">Data Analyst at Swiggy</span></span></a></th><td>Data Analyst</td><td><span class="sc">86</span></td><td><span class="bd b">Interview</span></td></tr>
+</tbody></table></div>
+</section>
+<section class="card" style="flex:1 1 320px;display:flex;flex-direction:column;gap:14px">
+<h2 class="h3">Recent activity</h2>
+<div style="display:flex;flex-direction:column;gap:2px;border-left:2px solid #E4E7EC;padding-left:14px"><span style="font:500 14px/20px Inter,sans-serif">Priya Raman moved to Interview</span><span class="mu" style="font:400 12px Inter,sans-serif">Neha · 10:42</span></div>
+<div style="display:flex;flex-direction:column;gap:2px;border-left:2px solid #E4E7EC;padding-left:14px"><span style="font:500 14px/20px Inter,sans-serif">42 resumes imported from Gmail</span><span class="mu" style="font:400 12px Inter,sans-serif">Intake · 09:15</span></div>
+<div style="display:flex;flex-direction:column;gap:2px;border-left:2px solid #E4E7EC;padding-left:14px"><span style="font:500 14px/20px Inter,sans-serif">AI notes ready for Arjun Mehta</span><span class="mu" style="font:400 12px Inter,sans-serif">Interview agent · yesterday</span></div>
+<div style="display:flex;flex-direction:column;gap:2px;border-left:2px solid #E4E7EC;padding-left:14px"><span style="font:500 14px/20px Inter,sans-serif">Backend Engineer job went live</span><span class="mu" style="font:400 12px Inter,sans-serif">Manthan · yesterday</span></div>
+</section>
+</div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

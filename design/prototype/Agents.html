@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AI agents</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}*{box-sizing:border-box}
+a{color:#4338CA;text-decoration:none}a:hover{color:#3730A3}
+.card{background:#fff;border:1px solid #E4E7EC;border-radius:12px;padding:20px;box-shadow:0 1px 2px rgba(16,24,40,.05)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 16px;border-radius:8px;background:#4F46E5;color:#fff;font:600 14px/20px Inter,sans-serif;border:1px solid #4F46E5;cursor:pointer;white-space:nowrap}
+a.btn,a.btn:hover{color:#fff}.btn:hover{background:#4338CA}
+.btn.s,a.btn.s{background:#fff;color:#1D2939;border-color:#D0D5DD}.btn.s:hover{background:#F9FAFB}
+.btn.d,a.btn.d{background:#D92D20;border-color:#D92D20;color:#fff}.btn.sm{min-height:32px;padding:0 12px;font-size:13px}
+.bd{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:999px;font:500 12px/16px Inter,sans-serif;background:#F2F4F7;color:#344054;white-space:nowrap}
+.bd.g{background:#ECFDF3;color:#067647}.bd.y{background:#FFFAEB;color:#B54708}.bd.r{background:#FEF3F2;color:#B42318}.bd.b{background:#EEF2FF;color:#4338CA}.bd.t{background:#F0FDFA;color:#0F766E}
+.sc{display:inline-flex;align-items:center;justify-content:center;min-width:40px;height:28px;padding:0 6px;border-radius:8px;font:700 13px/16px Inter,sans-serif;background:#ECFDF3;color:#067647}.sc.m{background:#FFFAEB;color:#B54708}.sc.l{background:#FEF3F2;color:#B42318}
+.av{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:999px;background:#E0E7FF;color:#3730A3;font:600 13px/16px Inter,sans-serif;flex:none}
+.mu{color:#667085}.h1{margin:0;font:600 24px/32px Inter,sans-serif;color:#101828}.h3{margin:0;font:600 16px/24px Inter,sans-serif;color:#101828}.ov{font:600 11px/14px Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#667085}
+.f{display:flex;flex-direction:column;gap:6px;font:500 13px/16px Inter,sans-serif;color:#344054}
+.f input,.f select,.f textarea{font:400 14px/20px Inter,sans-serif;color:#101828;border:1px solid #D0D5DD;border-radius:8px;padding:9px 12px;background:#fff;width:100%}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font:400 14px/20px Inter,sans-serif;color:#101828}
+.t th{text-align:left;font:600 12px/16px Inter,sans-serif;color:#475467;padding:10px 16px;background:#F9FAFB;border-bottom:1px solid #E4E7EC}
+.t td{padding:12px 16px;border-bottom:1px solid #EAECF0;vertical-align:middle}.t tbody tr:last-child td{border-bottom:0}
+.tg{position:relative;display:inline-block;width:36px;height:20px;border-radius:999px;background:#D0D5DD;flex:none}.tg::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:999px;background:#fff}.tg.on{background:#4F46E5}.tg.on::after{left:18px}
+</style>
+</helmet>
+<div style="min-height:900px;display:flex;flex-wrap:wrap;align-items:stretch;background:#F6F7FB;font-family:Inter,sans-serif;color:#101828">
+<dc-import name="Sidebar" active="AI agents" hint-size="240px,900px"></dc-import>
+<div style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column">
+<dc-import name="Topbar" hint-size="100%,64px"></dc-import>
+<main style="width:100%;max-width:1240px;box-sizing:border-box;padding:28px 32px 40px;display:flex;flex-direction:column;gap:24px">
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center"><div style="flex:1 1 300px"><h1 class="h1">AI agents</h1><p class="mu" style="margin:4px 0 0;font:400 14px Inter,sans-serif">Agents that join interview calls, take notes and fill scorecards. Pick any model, paid or free.</p></div><a class="btn" href="#">New agent</a></div>
+<div style="display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start">
+<nav class="card" style="flex:0 1 260px;padding:8px;display:flex;flex-direction:column;gap:2px;font:500 14px Inter,sans-serif">
+<a href="#" style="padding:10px 12px;border-radius:8px;background:#EEF2FF;color:#4338CA">Interview note-taker <span class="bd g" style="float:right">On</span></a>
+<a href="#" style="padding:10px 12px;border-radius:8px;color:#344054">Screening caller <span class="bd" style="float:right">Off</span></a>
+<a href="#" style="padding:10px 12px;border-radius:8px;color:#344054">Resume scorer <span class="bd g" style="float:right">On</span></a>
+<a href="#" style="padding:10px 12px;border-radius:8px;color:#344054">Outreach writer <span class="bd g" style="float:right">On</span></a>
+</nav>
+<div style="flex:1 1 600px;display:flex;flex-direction:column;gap:20px">
+<section class="card" style="display:flex;flex-direction:column;gap:16px">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 class="h3">Interview note-taker</h2><span class="tg on" role="switch" aria-checked="true" aria-label="Agent on"></span></div>
+<label class="f">What the agent does<textarea rows="4">Join the call silently. Take timestamped notes, map answers to the scorecard for this job, flag gaps to probe, and never speak unless the interviewer asks.</textarea></label>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px">
+<label class="f">Language model<select><option>Claude (paid)</option><option>Llama 3.1 70B (free, self-hosted)</option><option>Any OpenAI-compatible URL</option></select></label>
+<label class="f">Speech to text<select><option>Deepgram</option><option>Whisper (self-hosted)</option></select></label>
+<label class="f">Voice<select><option>None, notes only</option><option>Calm female</option><option>Calm male</option></select></label>
+<label class="f">Call room<select><option>LiveKit Cloud</option><option>LiveKit self-hosted</option></select></label>
+</div>
+</section>
+<section class="card" style="display:flex;flex-direction:column;gap:12px">
+<h2 class="h3">Behaviour</h2>
+<label style="display:flex;gap:10px;align-items:center;font:400 14px Inter,sans-serif"><span class="tg on" aria-hidden="true"></span>Join only after the candidate agrees to AI notes</label>
+<label style="display:flex;gap:10px;align-items:center;font:400 14px Inter,sans-serif"><span class="tg on" aria-hidden="true"></span>Hide name, photo and college from the scoring step (blind screening)</label>
+<label style="display:flex;gap:10px;align-items:center;font:400 14px Inter,sans-serif"><span class="tg" aria-hidden="true"></span>Suggest follow-up questions to the interviewer</label>
+<label style="display:flex;gap:10px;align-items:center;font:400 14px Inter,sans-serif"><span class="tg on" aria-hidden="true"></span>Delete the recording after 30 days</label>
+</section>
+<section class="card" style="display:flex;flex-direction:column;gap:10px">
+<h2 class="h3">After each call</h2>
+<div style="display:flex;flex-wrap:wrap;gap:8px"><span class="bd b">Summary</span><span class="bd b">Scorecard draft</span><span class="bd b">Transcript</span><span class="bd b">Red flags</span><span class="bd">Email to hiring manager</span></div>
+<div style="display:flex;gap:12px;justify-content:flex-end"><a href="Room.dc.html" class="btn s">Test in a call</a><a href="#" class="btn">Save changes</a></div>
+</section>
+</div>
+</div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

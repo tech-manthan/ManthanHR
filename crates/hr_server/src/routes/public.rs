@@ -1,0 +1,120 @@
+//! The public careers page: no sign-in. Shows a company's open jobs and
+//! takes applications, with the applicant's consent recorded.
+
+use crate::error::{ApiError, ApiResult};
+use crate::flags;
+use crate::intake::{self, Context};
+use crate::rows::{JobRow, OrgRow, JOB_COLS, ORG_COLS};
+use crate::routes::auth::valid_email;
+use crate::state::AppState;
+use axum::extract::{Multipart, Path, State};
+use axum::Json;
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use uuid::Uuid;
+
+async fn org_by_slug(st: &AppState, slug: &str) -> ApiResult<(OrgRow, flags::Resolved)> {
+    let org: OrgRow = sqlx::query_as(&format!("SELECT {ORG_COLS} FROM orgs WHERE slug=$1"))
+        .bind(slug).fetch_optional(&st.pool).await?.ok_or_else(|| ApiError::not_found("Careers page"))?;
+    let f = flags::resolve(&st.pool, &st.flags, org.id, &org.plan, None).await?;
+    if !f.on("intake.careers_page") {
+        return Err(ApiError::not_found("Careers page"));
+    }
+    Ok((org, f))
+}
+
+fn public_job(j: &JobRow) -> Value {
+    json!({
+        "id": j.id, "title": j.title, "description": j.description, "location": j.location, "remote": j.remote,
+        "employment_type": j.employment_type, "min_years": j.min_years, "skills": j.required_skills, "posted_at": j.created_at,
+    })
+}
+
+async fn open_jobs(st: &AppState, org_id: Uuid) -> ApiResult<Vec<JobRow>> {
+    Ok(sqlx::query_as(&format!("SELECT {JOB_COLS} FROM jobs WHERE org_id=$1 AND status='open' AND on_careers_page ORDER BY created_at DESC"))
+        .bind(org_id).fetch_all(&st.pool).await?)
+}
+
+pub async fn careers(State(st): State<AppState>, Path(slug): Path<String>) -> ApiResult<Json<Value>> {
+    let (org, _) = org_by_slug(&st, &slug).await?;
+    let jobs = open_jobs(&st, org.id).await?;
+    Ok(Json(json!({
+        "company": { "name": org.name, "about": org.about, "brand_color": org.brand_color, "slug": org.slug },
+        "jobs": jobs.iter().map(public_job).collect::<Vec<_>>(),
+    })))
+}
+
+pub async fn careers_job(State(st): State<AppState>, Path((slug, job_id)): Path<(String, Uuid)>) -> ApiResult<Json<Value>> {
+    let (org, _) = org_by_slug(&st, &slug).await?;
+    let job = open_jobs(&st, org.id).await?.into_iter().find(|j| j.id == job_id).ok_or_else(|| ApiError::not_found("Job"))?;
+    Ok(Json(json!({
+        "company": { "name": org.name, "brand_color": org.brand_color, "slug": org.slug },
+        "job": public_job(&job),
+        "consent_text": org.consent_text,
+        "privacy_email": org.privacy_email,
+    })))
+}
+
+pub async fn apply(State(st): State<AppState>, ip: crate::limit::ClientIp, Path((slug, job_id)): Path<(String, Uuid)>, mut mp: Multipart) -> ApiResult<Json<Value>> {
+    st.limits.hit(&format!("apply:{}", ip.0), 20, std::time::Duration::from_secs(60 * 60))?;
+    let (org, f) = org_by_slug(&st, &slug).await?;
+    let _job = open_jobs(&st, org.id).await?.into_iter().find(|j| j.id == job_id).ok_or_else(|| ApiError::not_found("Job"))?;
+    let max = f.int("limits.max_upload_mb", 20).max(1) as usize * 1024 * 1024;
+
+    let mut fields: HashMap<String, String> = HashMap::new();
+    let mut file: Option<(String, Vec<u8>)> = None;
+    while let Some(field) = mp.next_field().await.map_err(|e| ApiError::bad_request(format!("Upload failed: {e}")))? {
+        let name = field.name().unwrap_or("").to_string();
+        if let Some(fname) = field.file_name().map(String::from) {
+            let bytes = field.bytes().await.map_err(|e| ApiError::bad_request(format!("Upload failed: {e}")))?;
+            if bytes.len() > max {
+                return Err(ApiError::bad_request(format!("Your resume is larger than {} MB.", max / 1024 / 1024)));
+            }
+            if name == "resume" { file = Some((fname, bytes.to_vec())); }
+        } else {
+            let v = field.text().await.map_err(|e| ApiError::bad_request(e.to_string()))?;
+            fields.insert(name, v.chars().take(2000).collect());
+        }
+    }
+    // A hidden field people never see; bots tend to fill it in.
+    if fields.get("website").map(|v| !v.trim().is_empty()).unwrap_or(false) {
+        return Ok(Json(json!({ "ok": true })));
+    }
+    let get = |k: &str| fields.get(k).map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let name = get("name").ok_or_else(|| ApiError::bad_request("Please enter your name."))?;
+    let email = get("email").map(|e| e.to_lowercase()).ok_or_else(|| ApiError::bad_request("Please enter your email."))?;
+    if !valid_email(&email) {
+        return Err(ApiError::bad_request("That email address doesn't look right."));
+    }
+    if get("consent").as_deref() != Some("true") {
+        return Err(ApiError::bad_request("Please agree to the privacy notice so the company can consider your application."));
+    }
+    let (fname, bytes) = file.ok_or_else(|| ApiError::bad_request("Please attach your resume."))?;
+    if !hr_core::extract::is_resume_file(std::path::Path::new(&fname)) {
+        return Err(ApiError::bad_request("Attach your resume as a PDF, Word (.docx), RTF or text file."));
+    }
+    let cx = Context {
+        org_id: org.id,
+        user_id: None,
+        job_id: Some(job_id),
+        source: "careers_page".into(),
+        source_id: None,
+        auto_merge: f.on("dedupe.auto_merge"),
+        webhook: f.on("integrations.webhook").then(|| f.str("integrations.webhook_url")),
+        consent_text: Some(org.consent_text.clone()),
+    };
+    let extra = hr_core::CandidateInput {
+        name,
+        email: Some(email),
+        phone: get("phone"),
+        location: get("location"),
+        profile_url: get("profile_url").filter(|u| u.starts_with("https://") || u.starts_with("http://")),
+        consent: true,
+        ..Default::default()
+    };
+    let r = intake::ingest_file(&st, &cx, &fname, bytes, Some(extra)).await?;
+    if r.outcome == intake::Outcome::Failed {
+        return Err(ApiError::bad_request("We couldn't read your resume file. Please try a PDF or Word file."));
+    }
+    Ok(Json(json!({ "ok": true, "message": format!("Thanks for applying to {}. The team will be in touch.", org.name) })))
+}

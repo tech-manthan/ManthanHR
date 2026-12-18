@@ -1,0 +1,200 @@
+# ManthanHR
+
+A hiring platform for HR teams: collect applicants from many places, score
+them against the job description on your own server (no paid AI tokens
+needed), move them through a pipeline, and export the list to Excel or CSV.
+It is built to be sold to many companies (one hosted server) or installed
+by a single company on its own machine.
+
+The full design is in the architecture doc. This README covers what is
+built and how to run it.
+
+## What's built (phase 1 server)
+
+- **Companies, users and roles.** Sign up a company; add users as owner,
+  admin, recruiter, interviewer or viewer. Every query is limited to the
+  signed-in user's company.
+- **Feature flags.** Defaults live in `config/defaults.toml`. They can be
+  changed per platform, per plan, per company or per user in the database,
+  with no new release of the screens. The screens read the final values from
+  `GET /api/v1/bootstrap`.
+- **Jobs.** Paste a job description and the server picks out the required
+  and nice-to-have skills, years of experience and location. You can adjust
+  them.
+- **Applicant intake.** Every source goes through the same steps: read the
+  resume, find duplicates by email or phone, merge them, record consent and
+  score against the job.
+  - Careers page: a public job list and apply form per company, with a
+    consent checkbox and a spam trap.
+  - Manual upload: PDF, Word, text, or a ZIP of many resumes.
+  - CSV or Excel import, which recognises the column names in Naukri and
+    LinkedIn exports.
+  - Email inbox (IMAP): checked on a schedule. Resumes attached to the mail
+    are imported.
+- **Ranking.** Applicants are sorted by match score, with the reasons.
+  Blind screening, when turned on, hides names and contact details until
+  someone moves the applicant past "New".
+- **Pipeline.** The stages are New, Shortlisted, Contacted, Interview, Offer,
+  Hired and Rejected. A company can set its own stages. Every move is
+  recorded with who made it and when.
+- **Export.** CSV or Excel, filtered by stage or score. Cells that could run
+  as spreadsheet formulas are made safe.
+- **Webhooks.** These send new applicants and stage changes to n8n or any
+  other tool. Failed sends are retried.
+- **Privacy (India's DPDP Act).** Each company has a privacy contact,
+  consent text and a retention period. An admin can erase a person, which
+  removes their files and data. An audit log keeps a record of important
+  actions.
+- **Safety.**
+  - Passwords are hashed with Argon2.
+  - Inbox passwords are encrypted.
+  - Login, signup and apply are rate limited.
+  - On the hosted server, webhooks and inboxes can't point at private
+    network addresses.
+
+## What's built (phase 2 server)
+
+- **Forms and other tools.** An admin makes an intake key for each form.
+  Google Forms, Microsoft Forms, Typeform, Jotform, Tally and n8n post
+  applicants to `/api/v1/public/intake`. A resent response is skipped, and an
+  applicant without consent is refused. Setup guides are in
+  `docs/integrations/`.
+- **Outreach templates.** Templates with placeholders such as `{{first_name}}`
+  and `{{job_title}}`. The app fills one in for a candidate and gives back
+  the text plus a mail and WhatsApp link. It never sends anything itself.
+- **Interviews.** Schedule video, phone or in-person interviews, invite
+  interviewers and the candidate by private link, and download a calendar
+  file. Scorecards have weighted criteria, and an interviewer sees other
+  scorecards only after handing in their own.
+- **Consent before recording.** If an interview records, transcribes or has
+  an AI agent, each person answers a consent question before joining.
+  Recording and notes are allowed only when everyone said yes. A new
+  interview time asks everyone again.
+- **Choice of AI models.** Each company adds its own providers: any
+  OpenAI-format service (OpenAI, OpenRouter, Groq, Together, vLLM, LM Studio),
+  Anthropic, Google Gemini or a free local model through Ollama, plus
+  Deepgram and ElevenLabs for speech. Keys are stored encrypted, are never
+  shown again, and a Test button checks the address, key and model.
+- **AI agent profiles.** A recruiter sets up agents (note-taker, screener or
+  coach) with their own instructions and models. Every agent's opening line
+  must say it is an AI, or it can't be saved.
+- **Agent worker API.** A separate agent process next to LiveKit fetches its
+  setup with `GET /api/v1/agent/sessions/{room}` and saves notes with
+  `POST /api/v1/agent/sessions/{room}/notes`, using the `X-Agent-Secret`
+  header. The server refuses notes unless everyone agreed, and refuses a
+  transcript unless the interview asked for one.
+- **The AI agent program** (`agent/`, Python, LiveKit Agents 1.9). It joins
+  only calls that have an agent, says it is an AI, leaves if anyone said no,
+  keeps no audio, deletes its notes if anyone changes their answer, and sends
+  a summary and transcript at the end. See `agent/README.md`.
+
+### Not built yet
+
+- Gmail and Outlook through their own sign-in. IMAP works today, including
+  Gmail and Outlook with an app password.
+- Database row-level security. Company separation is enforced in the
+  application code and covered by tests.
+- File storage on S3. Files are on the server's disk for now.
+- Smarter matching with embeddings. Scoring is by skills, experience and
+  keywords for now.
+- The web, desktop (Tauri) and mobile screens. These wait on the Figma
+  design. Every screen will use this same API.
+- Recording calls to a file (LiveKit Egress), and a test in a real LiveKit
+  call, which needs a LiveKit server.
+- Signed webhooks. Keep webhook URLs private for now.
+- Phase 3 work: job boards, WhatsApp sending through the Business API and
+  the agency portal.
+
+The app never sends email or messages to candidates by itself, and it does
+not scrape LinkedIn or any other site. HR contacts people by hand.
+
+## Run it with Docker
+
+```
+cp .env.example .env            # then set POSTGRES_PASSWORD and HR_SECRET_KEY
+docker compose up -d
+curl http://localhost:8080/api/v1/health
+```
+
+## Run it for development
+
+You need Rust and Postgres 16.
+
+```
+createdb hr
+cp server.toml.example server.toml   # set database_url and secret_key
+cargo run -p hr_server -- serve
+```
+
+Other commands:
+
+```
+hr-server migrate                      # update the database and exit
+hr-server worker                       # run only the background jobs
+hr-server gen-key                      # make a new secret key
+hr-server flag plan growth interviews.live true      # turn a feature on for a plan
+hr-server flag platform '' intake.imap false         # turn one off for everyone
+```
+
+## Tests
+
+```
+createdb hr_test
+cargo test --workspace
+```
+
+The tests run the real server against the `hr_test` database. They cover:
+
+- careers applications, uploads, ZIPs and CSV imports
+- duplicate merging, ranking, stage moves and exports
+- erasing a person
+- one company being unable to see another's data
+- roles, flags, blind mode and plan limits
+- webhook delivery
+- form intake with a key, and large resumes sent as base64
+- templates that draft but never send
+- interview consent, joining and scorecards
+- AI providers (with a stand-in model server), agent profiles, and the agent
+  worker being refused notes until everyone agrees
+
+Set `TEST_DATABASE_URL` to use another database.
+
+## API
+
+Everything is under `/api/v1`. Send the login token as
+`Authorization: Bearer <token>`. The main groups are `auth`, `bootstrap`,
+`org`, `users`, `flags`, `jobs`, `applications`, `candidates`, `intake`,
+`audit`, `templates`, `interviews`, `scorecard-templates`, `ai`, `agent`,
+`public/careers`, `public/intake` and `public/interviews`. See `crates/hr_server/src/routes/mod.rs` for the full list.
+
+## Video interviews (phase 2)
+
+Live interviews use LiveKit. **A LiveKit server has to run on a machine or
+VPS (or LiveKit Cloud). It can't run inside the desktop app alone.**
+
+Set these in `server.toml` or as environment variables:
+
+```
+livekit_url        = "wss://your-livekit-server"    # LIVEKIT_URL
+livekit_api_key    = "..."                          # LIVEKIT_API_KEY
+livekit_api_secret = "..."                          # LIVEKIT_API_SECRET
+agent_secret       = "a long random string"         # HR_AGENT_SECRET, for the agent worker
+```
+
+Video needs the `interviews.live` flag (on for the growth and enterprise
+plans), recording needs a company to turn on `interviews.recording`, and AI
+agents need `ai.agents`. Without the LiveKit settings, joining a video call
+answers that video isn't set up.
+
+## Layout
+
+```
+crates/hr_core     resume reading, JD parsing, scoring, duplicates (no database)
+crates/hr_server   the API server and background worker
+  migrations/      database tables
+  tests/           end-to-end tests
+config/            feature flag and plan defaults
+agent/             the AI interview agent (Python)
+docs/integrations/ how to connect Google Forms, Microsoft Forms and others
+docs/prototype/    the earlier single-user version, kept for reference
+```

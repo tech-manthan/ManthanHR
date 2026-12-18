@@ -1,0 +1,82 @@
+use anyhow::{bail, Result};
+use hr_server::config::Settings;
+use hr_server::{app, build_state, worker, MIGRATOR};
+use rand::RngCore;
+use tracing_subscriber::EnvFilter;
+
+const HELP: &str = "hr-server: HR platform API server
+
+Usage:
+  hr-server [serve]                 run the API (and the worker, unless HR_EMBEDDED_WORKER=false)
+  hr-server worker                  run only the background worker
+  hr-server migrate                 apply database changes and exit
+  hr-server gen-key                 print a new HR_SECRET_KEY
+  hr-server flag <scope> <id> <key> <json-value>
+                                    set a flag for a scope: platform (id ''), plan (plan name), org (company id), user
+  hr-server flag-clear <scope> <id> <key>
+
+Settings come from server.toml (or --config <file>) and environment variables:
+  DATABASE_URL, HR_BIND, HR_DATA_DIR, HR_WEB_DIR, HR_DEFAULTS_FILE, HR_SECRET_KEY,
+  HR_CORS_ORIGINS, HR_PUBLIC_URL, HR_EMBEDDED_WORKER, HR_OPEN_SIGNUP";
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    tracing_subscriber::fmt().with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info,tower_http=info,sqlx=warn"))).init();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let mut config = None;
+    if let Some(i) = args.iter().position(|a| a == "--config") {
+        if i + 1 >= args.len() { bail!("--config needs a file"); }
+        config = Some(args.remove(i + 1));
+        args.remove(i);
+    }
+    let cmd = args.first().map(String::as_str).unwrap_or("serve");
+    if cmd == "help" || cmd == "--help" || cmd == "-h" {
+        println!("{HELP}");
+        return Ok(());
+    }
+    if cmd == "gen-key" {
+        let mut k = [0u8; 32];
+        rand::thread_rng().fill_bytes(&mut k);
+        println!("{}", hex::encode(k));
+        return Ok(());
+    }
+    let settings = Settings::load(config.as_deref())?;
+    let st = build_state(settings).await?;
+    match cmd {
+        "migrate" => {
+            MIGRATOR.run(&st.pool).await?;
+            println!("Database is up to date.");
+        }
+        "worker" => {
+            MIGRATOR.run(&st.pool).await?;
+            worker::run(st).await;
+        }
+        "serve" => {
+            MIGRATOR.run(&st.pool).await?;
+            if st.settings.embedded_worker {
+                tokio::spawn(worker::run(st.clone()));
+            }
+            let bind = st.settings.bind.clone();
+            let listener = tokio::net::TcpListener::bind(&bind).await?;
+            tracing::info!("listening on http://{bind}");
+            axum::serve(listener, app(st).into_make_service_with_connect_info::<std::net::SocketAddr>()).with_graceful_shutdown(async { let _ = tokio::signal::ctrl_c().await; }).await?;
+        }
+        "flag" => {
+            let [_, scope, id, key, value] = args.as_slice() else { bail!("usage: hr-server flag <scope> <id> <key> <json-value>") };
+            let v: serde_json::Value = serde_json::from_str(value)?;
+            st.flags.check_value(key, &v)?;
+            if !["platform", "plan", "org", "user"].contains(&scope.as_str()) { bail!("scope must be platform, plan, org or user"); }
+            sqlx::query("INSERT INTO flag_values (scope, scope_id, key, value) VALUES ($1,$2,$3,$4)
+                         ON CONFLICT (scope, scope_id, key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()")
+                .bind(scope).bind(id).bind(key).bind(&v).execute(&st.pool).await?;
+            println!("Set {key} = {v} for {scope} {id}");
+        }
+        "flag-clear" => {
+            let [_, scope, id, key] = args.as_slice() else { bail!("usage: hr-server flag-clear <scope> <id> <key>") };
+            sqlx::query("DELETE FROM flag_values WHERE scope=$1 AND scope_id=$2 AND key=$3").bind(scope).bind(id).bind(key).execute(&st.pool).await?;
+            println!("Cleared {key} for {scope} {id}");
+        }
+        other => bail!("unknown command {other}\n\n{HELP}"),
+    }
+    Ok(())
+}

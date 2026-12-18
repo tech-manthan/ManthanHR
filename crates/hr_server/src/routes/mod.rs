@@ -1,0 +1,86 @@
+pub mod ai;
+pub mod applications;
+pub mod auth;
+pub mod candidates;
+pub mod export;
+pub mod flags;
+pub mod hooks;
+pub mod intake;
+pub mod interviews;
+pub mod jobs;
+pub mod org;
+pub mod outreach;
+pub mod public;
+
+use crate::state::AppState;
+use axum::extract::DefaultBodyLimit;
+use axum::routing::{get, patch, post, put};
+use axum::{Json, Router};
+use serde_json::json;
+
+pub fn api() -> Router<AppState> {
+    Router::new()
+        .route("/health", get(|| async { Json(json!({ "ok": true })) }))
+        .route("/auth/signup", post(auth::signup))
+        .route("/auth/login", post(auth::login))
+        .route("/auth/logout", post(auth::logout))
+        .route("/auth/password", post(auth::change_password))
+        .route("/bootstrap", get(auth::bootstrap))
+        .route("/org", get(org::get_org).patch(org::patch_org))
+        .route("/users", get(org::list_users).post(org::create_user))
+        .route("/users/{id}", patch(org::patch_user))
+        .route("/audit", get(org::audit_log))
+        .route("/flags", get(flags::list))
+        .route("/flags/{key}", put(flags::set).delete(flags::clear))
+        .route("/jobs", get(jobs::list).post(jobs::create))
+        .route("/jobs/parse", post(jobs::parse_preview))
+        .route("/jobs/{id}", get(jobs::get).patch(jobs::patch).delete(jobs::delete))
+        .route("/jobs/{id}/rescore", post(jobs::rescore))
+        .route("/jobs/{id}/applications", get(jobs::applications).post(applications::add_to_job))
+        .route("/jobs/{id}/export", get(export::export))
+        .route("/jobs/{id}/upload", post(intake::upload))
+        .route("/jobs/{id}/import", post(intake::import_table))
+        .route("/applications/{id}/stage", put(applications::set_stage))
+        .route("/applications/{id}/history", get(applications::history))
+        .route("/applications/{id}/draft", post(outreach::draft))
+        .route("/templates", get(outreach::list).post(outreach::create))
+        .route("/templates/{id}", put(outreach::update).delete(outreach::delete))
+        .route("/candidates", get(candidates::list))
+        .route("/candidates/merge-duplicates", post(candidates::merge_duplicates))
+        .route("/candidates/{id}", get(candidates::get).patch(candidates::patch).delete(candidates::erase))
+        .route("/candidates/{id}/files/{fid}", get(candidates::download_file))
+        .route("/intake/sources", get(intake::list_sources))
+        .route("/intake/sources/imap", post(intake::create_imap))
+        .route("/intake/sources/{id}", patch(intake::patch_source).delete(intake::delete_source))
+        .route("/intake/sources/{id}/run", post(intake::run_source))
+        .route("/intake/log", get(intake::log))
+        .route("/intake/keys", get(hooks::list_keys).post(hooks::create_key))
+        .route("/intake/keys/{id}", axum::routing::delete(hooks::revoke_key))
+        .route("/public/intake", post(hooks::submit))
+        .route("/interviews", get(interviews::list).post(interviews::create))
+        .route("/interviews/{id}", get(interviews::get).patch(interviews::patch))
+        .route("/interviews/{id}/calendar.ics", get(interviews::ics))
+        .route("/interviews/{id}/join", post(interviews::join))
+        .route("/interviews/{id}/consent", post(interviews::my_consent))
+        .route("/interviews/{id}/participants/{pid}/link", post(interviews::new_link))
+        .route("/interviews/{id}/scorecard", put(interviews::submit_scorecard))
+        .route("/interviews/{id}/scorecards", get(interviews::scorecards))
+        .route("/scorecard-templates", get(interviews::list_scorecard_templates).post(interviews::create_scorecard_template))
+        .route("/interviews/{id}/notes", get(ai::interview_notes))
+        .route("/ai/providers", get(ai::list_providers).post(ai::create_provider))
+        .route("/ai/providers/{id}", put(ai::update_provider).delete(ai::delete_provider))
+        .route("/ai/providers/{id}/test", post(ai::test_provider))
+        .route("/ai/agents", get(ai::list_agents).post(ai::create_agent))
+        .route("/ai/agents/{id}", put(ai::update_agent))
+        .route("/agent/sessions/{room}", get(ai::agent_session))
+        .route("/agent/sessions/{room}/notes", post(ai::agent_note))
+        .route("/public/interviews/{token}", get(interviews::public_info))
+        .route("/public/interviews/{token}/consent", post(interviews::public_consent))
+        .route("/public/interviews/{token}/join", post(interviews::public_join))
+        .route("/public/careers/{slug}", get(public::careers))
+        .route("/public/careers/{slug}/jobs/{job_id}", get(public::careers_job))
+        .route("/public/careers/{slug}/jobs/{job_id}/apply", post(public::apply))
+        .layer(DefaultBodyLimit::max(310 * 1024 * 1024))
+        .fallback(|| async { crate::error::ApiError::not_found("API route") })
+}
+

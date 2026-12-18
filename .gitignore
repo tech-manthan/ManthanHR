@@ -1,0 +1,6 @@
+target/
+data/
+server.toml
+.env
+.venv/
+__pycache__/

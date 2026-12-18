@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Interviews</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}*{box-sizing:border-box}
+a{color:#4338CA;text-decoration:none}a:hover{color:#3730A3}
+.card{background:#fff;border:1px solid #E4E7EC;border-radius:12px;padding:20px;box-shadow:0 1px 2px rgba(16,24,40,.05)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 16px;border-radius:8px;background:#4F46E5;color:#fff;font:600 14px/20px Inter,sans-serif;border:1px solid #4F46E5;cursor:pointer;white-space:nowrap}
+a.btn,a.btn:hover{color:#fff}.btn:hover{background:#4338CA}
+.btn.s,a.btn.s{background:#fff;color:#1D2939;border-color:#D0D5DD}.btn.s:hover{background:#F9FAFB}
+.btn.d,a.btn.d{background:#D92D20;border-color:#D92D20;color:#fff}.btn.sm{min-height:32px;padding:0 12px;font-size:13px}
+.bd{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:999px;font:500 12px/16px Inter,sans-serif;background:#F2F4F7;color:#344054;white-space:nowrap}
+.bd.g{background:#ECFDF3;color:#067647}.bd.y{background:#FFFAEB;color:#B54708}.bd.r{background:#FEF3F2;color:#B42318}.bd.b{background:#EEF2FF;color:#4338CA}.bd.t{background:#F0FDFA;color:#0F766E}
+.sc{display:inline-flex;align-items:center;justify-content:center;min-width:40px;height:28px;padding:0 6px;border-radius:8px;font:700 13px/16px Inter,sans-serif;background:#ECFDF3;color:#067647}.sc.m{background:#FFFAEB;color:#B54708}.sc.l{background:#FEF3F2;color:#B42318}
+.av{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:999px;background:#E0E7FF;color:#3730A3;font:600 13px/16px Inter,sans-serif;flex:none}
+.mu{color:#667085}.h1{margin:0;font:600 24px/32px Inter,sans-serif;color:#101828}.h3{margin:0;font:600 16px/24px Inter,sans-serif;color:#101828}.ov{font:600 11px/14px Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#667085}
+.f{display:flex;flex-direction:column;gap:6px;font:500 13px/16px Inter,sans-serif;color:#344054}
+.f input,.f select,.f textarea{font:400 14px/20px Inter,sans-serif;color:#101828;border:1px solid #D0D5DD;border-radius:8px;padding:9px 12px;background:#fff;width:100%}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font:400 14px/20px Inter,sans-serif;color:#101828}
+.t th{text-align:left;font:600 12px/16px Inter,sans-serif;color:#475467;padding:10px 16px;background:#F9FAFB;border-bottom:1px solid #E4E7EC}
+.t td{padding:12px 16px;border-bottom:1px solid #EAECF0;vertical-align:middle}.t tbody tr:last-child td{border-bottom:0}
+.tg{position:relative;display:inline-block;width:36px;height:20px;border-radius:999px;background:#D0D5DD;flex:none}.tg::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:999px;background:#fff}.tg.on{background:#4F46E5}.tg.on::after{left:18px}
+</style>
+</helmet>
+<div style="min-height:900px;display:flex;flex-wrap:wrap;align-items:stretch;background:#F6F7FB;font-family:Inter,sans-serif;color:#101828">
+<dc-import name="Sidebar" active="Interviews" hint-size="240px,900px"></dc-import>
+<div style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column">
+<dc-import name="Topbar" hint-size="100%,64px"></dc-import>
+<main style="width:100%;max-width:1240px;box-sizing:border-box;padding:28px 32px 40px;display:flex;flex-direction:column;gap:24px">
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center"><div style="flex:1 1 300px"><h1 class="h1">Interviews</h1><p class="mu" style="margin:4px 0 0;font:400 14px Inter,sans-serif">Week of Dec 21 · times in IST</p></div><a class="btn s" href="#">Interviewer availability</a><a class="btn" href="#">Schedule interview</a></div>
+<div style="display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start">
+<section class="card" style="flex:2 1 560px;padding:0;overflow:hidden">
+<div style="display:grid;grid-template-columns:64px repeat(5,1fr);border-bottom:1px solid #E4E7EC;font:600 12px Inter,sans-serif;color:#667085"><span></span><span style="padding:12px 8px">Mon 21</span><span style="padding:12px 8px;color:#4F46E5">Tue 22</span><span style="padding:12px 8px">Wed 23</span><span style="padding:12px 8px">Thu 24</span><span style="padding:12px 8px">Fri 25</span></div>
+<div style="display:grid;grid-template-columns:64px repeat(5,1fr);grid-template-rows:repeat(8,56px);font:400 12px Inter,sans-serif;position:relative">
+<span class="mu" style="grid-column:1;grid-row:1;padding:6px 8px">10 AM</span><span class="mu" style="grid-column:1;grid-row:3;padding:6px 8px">12 PM</span><span class="mu" style="grid-column:1;grid-row:5;padding:6px 8px">2 PM</span><span class="mu" style="grid-column:1;grid-row:7;padding:6px 8px">4 PM</span>
+<a href="Room.dc.html" style="grid-column:3;grid-row:1/3;margin:4px;border-radius:8px;background:#EEF2FF;border-left:3px solid #4F46E5;padding:8px;display:flex;flex-direction:column;gap:2px;color:#101828"><b style="font-weight:600">Priya Raman</b><span>Backend · Technical</span><span style="color:#4F46E5;font-weight:600">Join now</span></a>
+<div style="grid-column:2;grid-row:3/4;margin:4px;border-radius:8px;background:#F0FDFA;border-left:3px solid #0D9488;padding:8px"><b style="font-weight:600">Vikram Rao</b> · Screening</div>
+<div style="grid-column:4;grid-row:4/6;margin:4px;border-radius:8px;background:#F0FDFA;border-left:3px solid #0D9488;padding:8px"><b style="font-weight:600">Sara Khan</b><br>Product design · Portfolio</div>
+<div style="grid-column:5;grid-row:2/3;margin:4px;border-radius:8px;background:#FFFBEB;border-left:3px solid #D97706;padding:8px"><b style="font-weight:600">Arjun Mehta</b> · Awaiting reply</div>
+<div style="grid-column:6;grid-row:6/8;margin:4px;border-radius:8px;background:#EEF2FF;border-left:3px solid #4F46E5;padding:8px"><b style="font-weight:600">Ananya Nair</b><br>Data analyst · Panel</div>
+<div style="grid-column:3;grid-row:5/6;margin:4px;border-radius:8px;background:#F2F4F7;padding:8px;color:#667085">Hiring sync</div>
+</div>
+</section>
+<aside style="flex:1 1 320px;display:flex;flex-direction:column;gap:20px">
+<section class="card" style="display:flex;flex-direction:column;gap:14px">
+<h2 class="h3">Schedule an interview</h2>
+<label class="f">Candidate<input value="Rohan Kulkarni · Backend Engineer"></label>
+<label class="f">Type<select><option>Technical · 45 min</option><option>Screening · 30 min</option><option>Panel · 60 min</option></select></label>
+<label class="f">Interviewers<input value="Meera S., Dev P."></label>
+<div style="display:flex;flex-direction:column;gap:6px"><span style="font:600 13px Inter,sans-serif">Times everyone is free</span><div style="display:flex;flex-wrap:wrap;gap:8px"><span class="bd b">Tue 3:00 PM</span><span class="bd">Wed 11:00 AM</span><span class="bd">Thu 4:30 PM</span></div></div>
+<label style="display:flex;gap:10px;align-items:center;font:400 13px Inter,sans-serif"><span class="tg on" aria-hidden="true"></span>Add the AI note-taker to the call</label>
+<label style="display:flex;gap:10px;align-items:center;font:400 13px Inter,sans-serif"><span class="tg on" aria-hidden="true"></span>Let the candidate pick from these times</label>
+<a href="#" class="btn">Send invite</a>
+</section>
+<section class="card" style="display:flex;flex-direction:column;gap:10px"><h2 class="h3">Today</h2>
+<div style="display:flex;align-items:center;gap:10px;font:400 13px Inter,sans-serif"><span class="av">PR</span><span style="flex:1">Priya Raman · 10:00 AM</span><a href="Room.dc.html" class="btn sm">Join</a></div>
+<div style="display:flex;align-items:center;gap:10px;font:400 13px Inter,sans-serif"><span class="av">KI</span><span style="flex:1">Karan Iyer · 5:30 PM</span><span class="bd g">Confirmed</span></div>
+</section>
+</aside>
+</div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

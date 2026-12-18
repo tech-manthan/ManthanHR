@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Candidate detail</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}*{box-sizing:border-box}
+a{color:#4338CA;text-decoration:none}a:hover{color:#3730A3}
+.card{background:#fff;border:1px solid #E4E7EC;border-radius:12px;padding:20px;box-shadow:0 1px 2px rgba(16,24,40,.05)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 16px;border-radius:8px;background:#4F46E5;color:#fff;font:600 14px/20px Inter,sans-serif;border:1px solid #4F46E5;cursor:pointer;white-space:nowrap}
+a.btn,a.btn:hover{color:#fff}.btn:hover{background:#4338CA}
+.btn.s,a.btn.s{background:#fff;color:#1D2939;border-color:#D0D5DD}.btn.s:hover{background:#F9FAFB}
+.btn.d,a.btn.d{background:#D92D20;border-color:#D92D20;color:#fff}.btn.sm{min-height:32px;padding:0 12px;font-size:13px}
+.bd{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:999px;font:500 12px/16px Inter,sans-serif;background:#F2F4F7;color:#344054;white-space:nowrap}
+.bd.g{background:#ECFDF3;color:#067647}.bd.y{background:#FFFAEB;color:#B54708}.bd.r{background:#FEF3F2;color:#B42318}.bd.b{background:#EEF2FF;color:#4338CA}.bd.t{background:#F0FDFA;color:#0F766E}
+.sc{display:inline-flex;align-items:center;justify-content:center;min-width:40px;height:28px;padding:0 6px;border-radius:8px;font:700 13px/16px Inter,sans-serif;background:#ECFDF3;color:#067647}.sc.m{background:#FFFAEB;color:#B54708}.sc.l{background:#FEF3F2;color:#B42318}
+.av{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:999px;background:#E0E7FF;color:#3730A3;font:600 13px/16px Inter,sans-serif;flex:none}
+.mu{color:#667085}.h1{margin:0;font:600 24px/32px Inter,sans-serif;color:#101828}.h3{margin:0;font:600 16px/24px Inter,sans-serif;color:#101828}.ov{font:600 11px/14px Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#667085}
+.f{display:flex;flex-direction:column;gap:6px;font:500 13px/16px Inter,sans-serif;color:#344054}
+.f input,.f select,.f textarea{font:400 14px/20px Inter,sans-serif;color:#101828;border:1px solid #D0D5DD;border-radius:8px;padding:9px 12px;background:#fff;width:100%}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font:400 14px/20px Inter,sans-serif;color:#101828}
+.t th{text-align:left;font:600 12px/16px Inter,sans-serif;color:#475467;padding:10px 16px;background:#F9FAFB;border-bottom:1px solid #E4E7EC}
+.t td{padding:12px 16px;border-bottom:1px solid #EAECF0;vertical-align:middle}.t tbody tr:last-child td{border-bottom:0}
+.tg{position:relative;display:inline-block;width:36px;height:20px;border-radius:999px;background:#D0D5DD;flex:none}.tg::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:999px;background:#fff}.tg.on{background:#4F46E5}.tg.on::after{left:18px}
+</style>
+</helmet>
+<div style="min-height:900px;display:flex;flex-wrap:wrap;align-items:stretch;background:#F6F7FB;font-family:Inter,sans-serif;color:#101828">
+<dc-import name="Sidebar" active="Candidates" hint-size="240px,900px"></dc-import>
+<div style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column">
+<dc-import name="Topbar" hint-size="100%,64px"></dc-import>
+<main style="width:100%;max-width:1240px;box-sizing:border-box;padding:28px 32px 40px;display:flex;flex-direction:column;gap:24px">
+<nav aria-label="Breadcrumb" style="font:500 13px Inter,sans-serif;color:#475467"><a href="Candidates.dc.html">Candidates</a> / Priya Raman</nav>
+<section class="card" style="display:flex;flex-wrap:wrap;gap:20px;align-items:center;padding:24px">
+<span class="av" style="width:64px;height:64px;font-size:20px">PR</span>
+<div style="flex:1 1 280px;display:flex;flex-direction:column;gap:6px"><h1 class="h1">Priya Raman</h1><span class="mu" style="font:400 14px Inter,sans-serif">Senior Backend Engineer at Zeta · Bengaluru · 6 years</span><span style="display:flex;flex-wrap:wrap;gap:6px"><span class="bd b">Interview</span><span class="bd">Applied via careers page</span><span class="bd t">Consent given Dec 14</span></span></div>
+<div style="display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 18px;border-radius:12px;background:#ECFDF3;color:#067647"><span style="font:700 32px/36px Inter,sans-serif">94</span><span style="font:600 12px Inter,sans-serif">Match score</span></div>
+<div style="display:flex;flex-wrap:wrap;gap:8px"><a class="btn s" href="#">Send email</a><a class="btn s" href="Pipeline.dc.html">Move stage</a><a class="btn" href="Interviews.dc.html">Schedule interview</a></div>
+</section>
+<div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start">
+<div style="flex:999 1 480px;min-width:0;display:flex;flex-direction:column;gap:20px">
+<section class="card" style="display:flex;flex-direction:column;gap:14px">
+<div style="display:flex;align-items:center;gap:8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4F46E5" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></svg><h2 class="h3">Why this score</h2></div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px">
+<div style="border:1px solid #EAECF0;border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:4px"><span class="mu" style="font:500 12px Inter,sans-serif">Must-have skills</span><span style="font:700 18px Inter,sans-serif">40 of 40</span><span style="font:400 12px Inter,sans-serif;color:#475467">Rust, Go, Postgres all found</span></div>
+<div style="border:1px solid #EAECF0;border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:4px"><span class="mu" style="font:500 12px Inter,sans-serif">Experience</span><span style="font:700 18px Inter,sans-serif">25 of 25</span><span style="font:400 12px Inter,sans-serif;color:#475467">6 years backend</span></div>
+<div style="border:1px solid #EAECF0;border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:4px"><span class="mu" style="font:500 12px Inter,sans-serif">Nice to have</span><span style="font:700 18px Inter,sans-serif">14 of 20</span><span style="font:400 12px Inter,sans-serif;color:#475467">Kafka yes, Kubernetes not mentioned</span></div>
+<div style="border:1px solid #EAECF0;border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:4px"><span class="mu" style="font:500 12px Inter,sans-serif">Location</span><span style="font:700 18px Inter,sans-serif">15 of 15</span><span style="font:400 12px Inter,sans-serif;color:#475467">Lives in Bengaluru</span></div>
+</div>
+</section>
+<section class="card" style="display:flex;flex-direction:column;gap:14px">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 class="h3">Resume</h2><a href="#" style="font:600 14px Inter,sans-serif">Open original PDF</a></div>
+<div style="display:flex;flex-direction:column;gap:12px;font:400 14px/20px Inter,sans-serif;color:#344054">
+<div><div style="font-weight:600;color:#101828">Senior Backend Engineer, Zeta</div><div class="mu" style="font-size:12px">2022 to now</div><div>Led the card ledger service in Rust. Cut p99 latency from 180 ms to 40 ms.</div></div>
+<div><div style="font-weight:600;color:#101828">Backend Engineer, Ola</div><div class="mu" style="font-size:12px">2019 to 2022</div><div>Built ride pricing APIs in Go with Kafka and Postgres.</div></div>
+<div style="display:flex;flex-wrap:wrap;gap:6px"><span class="bd">Rust</span><span class="bd">Go</span><span class="bd">Postgres</span><span class="bd">Kafka</span><span class="bd">gRPC</span><span class="bd">AWS</span></div>
+</div>
+</section>
+<section class="card" style="display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 class="h3">AI notes from screening call</h2><span class="bd t">Dec 16 · 32 min</span></div>
+<ul style="margin:0;padding-left:20px;font:400 14px/22px Inter,sans-serif;color:#344054"><li>Explained ledger design clearly, with trade-offs between consistency and speed</li><li>Notice period is 60 days, can negotiate to 30</li><li>Expects ₹38 lakh, inside the band</li></ul>
+<a href="Room.dc.html" style="font:600 14px Inter,sans-serif">Open full transcript</a>
+</section>
+</div>
+<div style="flex:1 1 320px;display:flex;flex-direction:column;gap:20px">
+<section class="card" style="display:flex;flex-direction:column;gap:12px">
+<h2 class="h3">Scorecards</h2>
+<div style="display:flex;justify-content:space-between;align-items:center;font:400 14px Inter,sans-serif"><span>Neha, technical round</span><span class="bd g">Strong yes</span></div>
+<div style="display:flex;justify-content:space-between;align-items:center;font:400 14px Inter,sans-serif"><span>Rahul, hiring manager</span><span class="bd y">Pending</span></div>
+<a class="btn s sm" href="#" style="align-self:flex-start">Add scorecard</a>
+</section>
+<section class="card" style="display:flex;flex-direction:column;gap:12px">
+<h2 class="h3">Timeline</h2>
+<div style="font:400 13px/18px Inter,sans-serif;display:flex;flex-direction:column;gap:10px;color:#344054">
+<span><b style="font-weight:600;color:#101828">Moved to Interview</b><br><span class="mu">Neha · today 10:42</span></span>
+<span><b style="font-weight:600;color:#101828">Screening call with AI notes</b><br><span class="mu">Dec 16</span></span>
+<span><b style="font-weight:600;color:#101828">Merged duplicate from Gmail</b><br><span class="mu">Manthan · Dec 15</span></span>
+<span><b style="font-weight:600;color:#101828">Applied on careers page</b><br><span class="mu">Dec 14</span></span>
+</div>
+</section>
+<section class="card" style="display:flex;flex-direction:column;gap:8px">
+<h2 class="h3">Privacy</h2>
+<p style="margin:0;font:400 13px/18px Inter,sans-serif;color:#475467">Consent to process data and record interviews given Dec 14. Data is kept for 180 days after the job closes.</p>
+<a href="#" style="font:600 13px Inter,sans-serif">Export or delete this person's data</a>
+</section>
+</div>
+</div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1350}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

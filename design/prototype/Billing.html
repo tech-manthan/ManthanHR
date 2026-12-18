@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Billing</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}*{box-sizing:border-box}
+a{color:#4338CA;text-decoration:none}a:hover{color:#3730A3}
+.card{background:#fff;border:1px solid #E4E7EC;border-radius:12px;padding:20px;box-shadow:0 1px 2px rgba(16,24,40,.05)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 16px;border-radius:8px;background:#4F46E5;color:#fff;font:600 14px/20px Inter,sans-serif;border:1px solid #4F46E5;cursor:pointer;white-space:nowrap}
+a.btn,a.btn:hover{color:#fff}.btn:hover{background:#4338CA}
+.btn.s,a.btn.s{background:#fff;color:#1D2939;border-color:#D0D5DD}.btn.s:hover{background:#F9FAFB}
+.btn.d,a.btn.d{background:#D92D20;border-color:#D92D20;color:#fff}.btn.sm{min-height:32px;padding:0 12px;font-size:13px}
+.bd{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:999px;font:500 12px/16px Inter,sans-serif;background:#F2F4F7;color:#344054;white-space:nowrap}
+.bd.g{background:#ECFDF3;color:#067647}.bd.y{background:#FFFAEB;color:#B54708}.bd.r{background:#FEF3F2;color:#B42318}.bd.b{background:#EEF2FF;color:#4338CA}.bd.t{background:#F0FDFA;color:#0F766E}
+.sc{display:inline-flex;align-items:center;justify-content:center;min-width:40px;height:28px;padding:0 6px;border-radius:8px;font:700 13px/16px Inter,sans-serif;background:#ECFDF3;color:#067647}.sc.m{background:#FFFAEB;color:#B54708}.sc.l{background:#FEF3F2;color:#B42318}
+.av{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:999px;background:#E0E7FF;color:#3730A3;font:600 13px/16px Inter,sans-serif;flex:none}
+.mu{color:#667085}.h1{margin:0;font:600 24px/32px Inter,sans-serif;color:#101828}.h3{margin:0;font:600 16px/24px Inter,sans-serif;color:#101828}.ov{font:600 11px/14px Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#667085}
+.f{display:flex;flex-direction:column;gap:6px;font:500 13px/16px Inter,sans-serif;color:#344054}
+.f input,.f select,.f textarea{font:400 14px/20px Inter,sans-serif;color:#101828;border:1px solid #D0D5DD;border-radius:8px;padding:9px 12px;background:#fff;width:100%}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font:400 14px/20px Inter,sans-serif;color:#101828}
+.t th{text-align:left;font:600 12px/16px Inter,sans-serif;color:#475467;padding:10px 16px;background:#F9FAFB;border-bottom:1px solid #E4E7EC}
+.t td{padding:12px 16px;border-bottom:1px solid #EAECF0;vertical-align:middle}.t tbody tr:last-child td{border-bottom:0}
+.tg{position:relative;display:inline-block;width:36px;height:20px;border-radius:999px;background:#D0D5DD;flex:none}.tg::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:999px;background:#fff}.tg.on{background:#4F46E5}.tg.on::after{left:18px}
+</style>
+</helmet>
+<div style="min-height:900px;display:flex;flex-wrap:wrap;align-items:stretch;background:#F6F7FB;font-family:Inter,sans-serif;color:#101828">
+<dc-import name="Sidebar" active="Billing" hint-size="240px,900px"></dc-import>
+<div style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column">
+<dc-import name="Topbar" hint-size="100%,64px"></dc-import>
+<main style="width:100%;max-width:1240px;box-sizing:border-box;padding:28px 32px 40px;display:flex;flex-direction:column;gap:24px">
+<div><h1 class="h1">Billing and plan</h1><p class="mu" style="margin:4px 0 0;font:400 14px Inter,sans-serif">Acme Technologies is on Growth, billed yearly. Next invoice on Jan 5, 2027.</p></div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px">
+<section class="card" style="display:flex;flex-direction:column;gap:10px"><h2 class="h3">Free</h2><span style="font:700 28px Inter,sans-serif">₹0</span><span class="mu" style="font:400 13px Inter,sans-serif">1 job · 100 resumes a month</span><a href="#" class="btn s sm">Switch</a></section>
+<section class="card" style="display:flex;flex-direction:column;gap:10px"><h2 class="h3">Starter</h2><span style="font:700 28px Inter,sans-serif">₹2,499<span class="mu" style="font:400 13px Inter,sans-serif"> / month</span></span><span class="mu" style="font:400 13px Inter,sans-serif">5 jobs · 3 seats · email outreach</span><a href="#" class="btn s sm">Switch</a></section>
+<section class="card" style="display:flex;flex-direction:column;gap:10px;border:2px solid #4F46E5"><div style="display:flex;justify-content:space-between"><h2 class="h3">Growth</h2><span class="bd b">Current</span></div><span style="font:700 28px Inter,sans-serif">₹7,999<span class="mu" style="font:400 13px Inter,sans-serif"> / month</span></span><span class="mu" style="font:400 13px Inter,sans-serif">25 jobs · 15 seats · AI interviews · assessments</span><a href="#" class="btn sm">Manage</a></section>
+<section class="card" style="display:flex;flex-direction:column;gap:10px"><h2 class="h3">Enterprise</h2><span style="font:700 28px Inter,sans-serif">Custom</span><span class="mu" style="font:400 13px Inter,sans-serif">Self-hosted · SSO · white-label · audit export</span><a href="#" class="btn s sm">Talk to sales</a></section>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start">
+<section class="card" style="flex:1 1 420px;display:flex;flex-direction:column;gap:14px"><h2 class="h3">Usage this month</h2>
+<div style="display:flex;flex-direction:column;gap:6px;font:400 13px Inter,sans-serif"><div style="display:flex;justify-content:space-between"><span>Active jobs</span><b>12 of 25</b></div><div style="height:6px;border-radius:999px;background:#E4E7EC"><div style="width:48%;height:6px;border-radius:999px;background:#4F46E5"></div></div></div>
+<div style="display:flex;flex-direction:column;gap:6px;font:400 13px Inter,sans-serif"><div style="display:flex;justify-content:space-between"><span>AI interview minutes</span><b>1,640 of 2,000</b></div><div style="height:6px;border-radius:999px;background:#E4E7EC"><div style="width:82%;height:6px;border-radius:999px;background:#D97706"></div></div></div>
+<div style="display:flex;flex-direction:column;gap:6px;font:400 13px Inter,sans-serif"><div style="display:flex;justify-content:space-between"><span>Seats</span><b>9 of 15</b></div><div style="height:6px;border-radius:999px;background:#E4E7EC"><div style="width:60%;height:6px;border-radius:999px;background:#4F46E5"></div></div></div>
+</section>
+<section class="card" style="flex:1 1 420px;padding:0;overflow:hidden">
+<div style="padding:18px 20px 8px;display:flex;justify-content:space-between;align-items:center"><h2 class="h3">Invoices</h2><span class="mu" style="font:400 13px Inter,sans-serif">Paid by Razorpay · card ending 4242</span></div>
+<table class="t"><thead><tr><th scope="col" style="width:30%">Date</th><th scope="col" style="width:30%">Amount</th><th scope="col" style="width:20%">Status</th><th scope="col" style="width:20%"></th></tr></thead><tbody>
+<tr><td>Dec 5, 2026</td><td>₹7,999</td><td><span class="bd g">Paid</span></td><td><a href="#">PDF</a></td></tr>
+<tr><td>Nov 5, 2026</td><td>₹7,999</td><td><span class="bd g">Paid</span></td><td><a href="#">PDF</a></td></tr>
+<tr><td>Oct 5, 2026</td><td>₹2,499</td><td><span class="bd g">Paid</span></td><td><a href="#">PDF</a></td></tr>
+</tbody></table></section>
+</div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

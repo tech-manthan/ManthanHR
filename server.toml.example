@@ -1,0 +1,37 @@
+# Settings for hr-server. Copy to server.toml and edit. Every value can also
+# be set with an environment variable (shown on the right), which wins.
+# Feature flags are NOT here: they live in config/defaults.toml and in the
+# database, and companies change them from the admin screens.
+
+database_url = "postgres://hr:change-me@localhost:5432/hr"   # DATABASE_URL
+bind = "0.0.0.0:8080"                                         # HR_BIND
+data_dir = "./data"              # uploaded resumes are stored here    HR_DATA_DIR
+# web_dir = "./web/dist"         # the built web app, served at /     HR_WEB_DIR
+defaults_file = "./config/defaults.toml"                      # HR_DEFAULTS_FILE
+
+# 64 hex characters. Encrypts stored secrets such as inbox passwords.
+# Make one with:  hr-server gen-key     Keep it safe: losing it means
+# re-entering every saved inbox password.
+secret_key = ""                                               # HR_SECRET_KEY
+
+public_url = "https://hr.example.com"                         # HR_PUBLIC_URL
+cors_origins = []                # extra browser origins         HR_CORS_ORIGINS (comma separated)
+embedded_worker = true           # run background jobs in this process   HR_EMBEDDED_WORKER
+session_hours = 336              # how long a login lasts (14 days)
+open_signup = true               # let new companies sign up      HR_OPEN_SIGNUP
+
+# Self-hosted only: let webhooks and inboxes reach private addresses such as
+# localhost or 192.168.x (for n8n on the same machine). Keep false on a
+# public, multi-company server.
+allow_private_network = false                                 # HR_ALLOW_PRIVATE_NETWORK
+
+# Turn on only behind a reverse proxy (nginx, Caddy) that sets X-Forwarded-For.
+trust_proxy_headers = false                                   # HR_TRUST_PROXY_HEADERS
+
+# Video interviews. LiveKit runs on its own machine, VPS or LiveKit Cloud.
+livekit_url = ""                 # wss://your-livekit-server      LIVEKIT_URL
+livekit_api_key = ""                                          # LIVEKIT_API_KEY
+livekit_api_secret = ""                                       # LIVEKIT_API_SECRET
+# Shared with the AI agent worker. At least 24 characters; empty turns the
+# agent endpoints off. Make one with:  openssl rand -hex 24
+agent_secret = ""                                             # HR_AGENT_SECRET

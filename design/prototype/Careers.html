@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Careers at Acme</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}*{box-sizing:border-box}
+a{color:#4338CA;text-decoration:none}a:hover{color:#3730A3}
+.card{background:#fff;border:1px solid #E4E7EC;border-radius:12px;padding:20px;box-shadow:0 1px 2px rgba(16,24,40,.05)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 16px;border-radius:8px;background:#4F46E5;color:#fff;font:600 14px/20px Inter,sans-serif;border:1px solid #4F46E5;cursor:pointer;white-space:nowrap}
+a.btn,a.btn:hover{color:#fff}.btn:hover{background:#4338CA}
+.btn.s,a.btn.s{background:#fff;color:#1D2939;border-color:#D0D5DD}.btn.s:hover{background:#F9FAFB}
+.btn.d,a.btn.d{background:#D92D20;border-color:#D92D20;color:#fff}.btn.sm{min-height:32px;padding:0 12px;font-size:13px}
+.bd{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:999px;font:500 12px/16px Inter,sans-serif;background:#F2F4F7;color:#344054;white-space:nowrap}
+.bd.g{background:#ECFDF3;color:#067647}.bd.y{background:#FFFAEB;color:#B54708}.bd.r{background:#FEF3F2;color:#B42318}.bd.b{background:#EEF2FF;color:#4338CA}.bd.t{background:#F0FDFA;color:#0F766E}
+.sc{display:inline-flex;align-items:center;justify-content:center;min-width:40px;height:28px;padding:0 6px;border-radius:8px;font:700 13px/16px Inter,sans-serif;background:#ECFDF3;color:#067647}.sc.m{background:#FFFAEB;color:#B54708}.sc.l{background:#FEF3F2;color:#B42318}
+.av{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:999px;background:#E0E7FF;color:#3730A3;font:600 13px/16px Inter,sans-serif;flex:none}
+.mu{color:#667085}.h1{margin:0;font:600 24px/32px Inter,sans-serif;color:#101828}.h3{margin:0;font:600 16px/24px Inter,sans-serif;color:#101828}.ov{font:600 11px/14px Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#667085}
+.f{display:flex;flex-direction:column;gap:6px;font:500 13px/16px Inter,sans-serif;color:#344054}
+.f input,.f select,.f textarea{font:400 14px/20px Inter,sans-serif;color:#101828;border:1px solid #D0D5DD;border-radius:8px;padding:9px 12px;background:#fff;width:100%}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font:400 14px/20px Inter,sans-serif;color:#101828}
+.t th{text-align:left;font:600 12px/16px Inter,sans-serif;color:#475467;padding:10px 16px;background:#F9FAFB;border-bottom:1px solid #E4E7EC}
+.t td{padding:12px 16px;border-bottom:1px solid #EAECF0;vertical-align:middle}.t tbody tr:last-child td{border-bottom:0}
+.tg{position:relative;display:inline-block;width:36px;height:20px;border-radius:999px;background:#D0D5DD;flex:none}.tg::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:999px;background:#fff}.tg.on{background:#4F46E5}.tg.on::after{left:18px}
+</style>
+</helmet>
+<div style="width:100%;background:#fff;display:flex;flex-direction:column">
+<header style="display:flex;align-items:center;gap:24px;padding:18px 48px;border-bottom:1px solid #E4E7EC;flex-wrap:wrap">
+<span style="display:flex;align-items:center;gap:10px;font:700 18px Inter,sans-serif;color:#0F766E"><span style="width:32px;height:32px;border-radius:8px;background:#0D9488;color:#fff;display:flex;align-items:center;justify-content:center">A</span>Acme Technologies</span>
+<nav style="flex:1;display:flex;gap:24px;justify-content:flex-end;font:500 14px Inter,sans-serif"><a href="#" style="color:#344054">Life at Acme</a><a href="#" style="color:#344054">Benefits</a><a href="#jobs" style="color:#344054">Open roles</a></nav>
+</header>
+<section style="padding:72px 48px;background:linear-gradient(135deg,#F0FDFA,#EEF2FF);display:flex;flex-direction:column;gap:18px;align-items:flex-start">
+<span class="bd t">We are hiring in Pune, Bengaluru and remote</span>
+<h1 style="margin:0;font:700 48px/56px Inter,sans-serif;color:#101828;max-width:760px">Build the tools that run India's small businesses</h1>
+<p style="margin:0;font:400 18px/28px Inter,sans-serif;color:#475467;max-width:640px">Join 140 people making billing, inventory and payroll simple for two million shops.</p>
+<div style="display:flex;gap:12px"><a href="#jobs" class="btn" style="background:#0D9488;border-color:#0D9488">See open roles</a><a href="#" class="btn s">Meet the team</a></div>
+</section>
+<section style="padding:48px;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px">
+<div class="card" style="display:flex;flex-direction:column;gap:8px"><h3 class="h3">Remote friendly</h3><p class="mu" style="margin:0;font:400 14px/20px Inter,sans-serif">Work from home three days a week, or fully remote for many roles.</p></div>
+<div class="card" style="display:flex;flex-direction:column;gap:8px"><h3 class="h3">Health cover</h3><p class="mu" style="margin:0;font:400 14px/20px Inter,sans-serif">Insurance for you, your partner and your parents.</p></div>
+<div class="card" style="display:flex;flex-direction:column;gap:8px"><h3 class="h3">Learning budget</h3><p class="mu" style="margin:0;font:400 14px/20px Inter,sans-serif">₹50,000 a year for courses, books and conferences.</p></div>
+<div class="card" style="display:flex;flex-direction:column;gap:8px"><h3 class="h3">Fair hiring</h3><p class="mu" style="margin:0;font:400 14px/20px Inter,sans-serif">First rounds are scored without names or photos.</p></div>
+</section>
+<section id="jobs" style="padding:8px 48px 48px;display:flex;flex-direction:column;gap:16px">
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center"><h2 style="flex:1;margin:0;font:700 28px Inter,sans-serif">Open roles</h2><label class="f" style="flex:0 1 260px"><input placeholder="Search roles" aria-label="Search roles"></label><label class="f" style="flex:0 1 180px"><select aria-label="Team"><option>All teams</option><option>Engineering</option><option>Design</option></select></label></div>
+<div class="card" style="padding:0;overflow:hidden">
+<a href="Join.dc.html" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:18px 20px;border-bottom:1px solid #E4E7EC;color:#101828"><span style="flex:1 1 300px"><b style="font:600 16px Inter,sans-serif">Backend Engineer (Rust)</b><br><span class="mu" style="font:400 13px Inter,sans-serif">Engineering · Pune or remote · 3 to 6 years</span></span><span class="bd t">New</span><span class="btn sm" style="background:#0D9488;border-color:#0D9488">Apply</span></a>
+<a href="Join.dc.html" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:18px 20px;border-bottom:1px solid #E4E7EC;color:#101828"><span style="flex:1 1 300px"><b style="font:600 16px Inter,sans-serif">Product Designer</b><br><span class="mu" style="font:400 13px Inter,sans-serif">Design · Bengaluru · 2 to 5 years</span></span><span class="btn sm" style="background:#0D9488;border-color:#0D9488">Apply</span></a>
+<a href="Join.dc.html" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:18px 20px;border-bottom:1px solid #E4E7EC;color:#101828"><span style="flex:1 1 300px"><b style="font:600 16px Inter,sans-serif">Data Analyst</b><br><span class="mu" style="font:400 13px Inter,sans-serif">Analytics · Remote · 1 to 3 years</span></span><span class="btn sm" style="background:#0D9488;border-color:#0D9488">Apply</span></a>
+<a href="Join.dc.html" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:18px 20px;color:#101828"><span style="flex:1 1 300px"><b style="font:600 16px Inter,sans-serif">Customer Success Lead</b><br><span class="mu" style="font:400 13px Inter,sans-serif">Operations · Pune · 4 to 8 years</span></span><span class="btn sm" style="background:#0D9488;border-color:#0D9488">Apply</span></a>
+</div>
+</section>
+<section style="margin:0 48px 48px;padding:32px;border-radius:16px;background:#F9FAFB;display:flex;flex-direction:column;gap:16px">
+<h2 style="margin:0;font:700 22px Inter,sans-serif">Apply for Backend Engineer (Rust)</h2>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px">
+<label class="f">Full name<input placeholder="Your name"></label><label class="f">Email<input placeholder="you@example.com"></label><label class="f">Phone<input placeholder="+91"></label><label class="f">LinkedIn or portfolio<input placeholder="Link"></label>
+</div>
+<div style="border:2px dashed #99F6E4;border-radius:12px;padding:20px;text-align:center;font:500 14px Inter,sans-serif;color:#0F766E">Upload your resume (PDF or Word)</div>
+<label style="display:flex;gap:10px;align-items:flex-start;font:400 13px/18px Inter,sans-serif;color:#344054"><span style="width:18px;height:18px;border:1.5px solid #D0D5DD;border-radius:4px;flex:none"></span>I agree that Acme may store my details to consider me for this role, and delete them after 12 months.</label>
+<a href="Join.dc.html" class="btn" style="align-self:flex-start;background:#0D9488;border-color:#0D9488">Submit application</a>
+</section>
+<footer style="padding:24px 48px;border-top:1px solid #E4E7EC;display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;font:400 13px Inter,sans-serif;color:#667085"><span>© 2026 Acme Technologies</span><span>Privacy · Careers powered by Shortlist</span></footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1700}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
