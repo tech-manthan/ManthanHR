@@ -27,7 +27,14 @@ use state::AppState;
 use std::sync::Arc;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::services::{ServeDir, ServeFile};
+use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::trace::TraceLayer;
+
+/// The web app's content rules: scripts only from this server, no framing
+/// by other sites, and no plugins. Calls may reach the server and LiveKit.
+pub const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; \
+media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https: wss:; frame-ancestors 'none'; base-uri 'self'; \
+form-action 'self'; object-src 'none'";
 
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 
@@ -40,6 +47,7 @@ pub async fn build_state(settings: Settings) -> Result<AppState> {
     let flags = flags::FlagDefaults::load(&settings.defaults_file)?;
     let storage = storage::Storage::new(&settings.data_dir)?;
     let secret_key = settings.secret_key_bytes()?;
+    let settings_allow_private = settings.allow_private_network;
     Ok(AppState {
         pool,
         settings: Arc::new(settings),
@@ -50,6 +58,7 @@ pub async fn build_state(settings: Settings) -> Result<AppState> {
         http: reqwest::Client::builder()
             .user_agent("hr-platform-webhooks/1")
             .redirect(reqwest::redirect::Policy::none())
+            .dns_resolver(Arc::new(net::GuardedResolver { allow_private: settings_allow_private }))
             .build()?,
     })
 }
@@ -77,11 +86,22 @@ pub fn app(st: AppState) -> Router {
         let index = dir.join("index.html");
         router = router.fallback_service(ServeDir::new(dir).fallback(ServeFile::new(index)));
     }
-    // Resumes come in as files or as base64 inside JSON, so allow more than
-    // Axum's 2 MB default. Each file is still checked against
-    // limits.max_upload_mb.
+    // Body size limits are set per route in routes::api(): small by default,
+    // larger only where resumes come in.
+    let hsts = st.settings.public_url.starts_with("https://");
+    let set = |name: header::HeaderName, value: &'static str| SetResponseHeaderLayer::if_not_present(name, HeaderValue::from_static(value));
+    let mut router = router
+        .layer(set(header::X_CONTENT_TYPE_OPTIONS, "nosniff"))
+        .layer(set(header::X_FRAME_OPTIONS, "DENY"))
+        // Invite links carry a secret in the address, so never send it on.
+        .layer(set(header::REFERRER_POLICY, "no-referrer"))
+        .layer(set(header::CONTENT_SECURITY_POLICY, CSP))
+        .layer(set(header::HeaderName::from_static("permissions-policy"), "camera=(self), microphone=(self), geolocation=()"))
+        .layer(set(header::HeaderName::from_static("cross-origin-opener-policy"), "same-origin"));
+    if hsts {
+        router = router.layer(set(header::STRICT_TRANSPORT_SECURITY, "max-age=31536000; includeSubDomains"));
+    }
     router
-        .layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024))
         .layer(cors)
         .layer(TraceLayer::new_for_http())
         .with_state(st)

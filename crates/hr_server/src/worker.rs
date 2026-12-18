@@ -95,12 +95,42 @@ pub async fn run_one(st: &AppState) -> Result<bool> {
     Ok(true)
 }
 
+/// Each company's webhook signing secret, worked out from the server's key
+/// so nothing extra is stored. Admins see it with GET /org/webhook-secret.
+pub fn webhook_secret(key: &[u8; 32], org_id: Uuid) -> String {
+    use hmac::{Hmac, Mac};
+    let mut m = Hmac::<sha2::Sha256>::new_from_slice(key).expect("any key length works");
+    m.update(format!("webhook:{org_id}").as_bytes());
+    format!("whsec_{}", hex::encode(m.finalize().into_bytes()))
+}
+
+/// The X-HR-Signature value: sha256= and the HMAC of "<timestamp>.<body>".
+/// The receiver recomputes it with its secret and checks the timestamp is
+/// recent, so a copied request can't be replayed later or faked.
+pub fn webhook_signature(secret: &str, timestamp: i64, body: &[u8]) -> String {
+    use hmac::{Hmac, Mac};
+    let mut m = Hmac::<sha2::Sha256>::new_from_slice(secret.as_bytes()).expect("any key length works");
+    m.update(timestamp.to_string().as_bytes());
+    m.update(b".");
+    m.update(body);
+    format!("sha256={}", hex::encode(m.finalize().into_bytes()))
+}
+
 async fn deliver_webhook(st: &AppState, p: &Value) -> Result<()> {
     let url = p["url"].as_str().ok_or_else(|| anyhow!("webhook without url"))?;
     let (host, port) = crate::net::url_host(url)?;
     crate::net::check_host(&host, port, st.settings.allow_private_network).await?;
-    let body = json!({ "event": p["event"], "data": p["data"], "sent_at": chrono::Utc::now() });
-    let resp = st.http.post(url).header("X-HR-Event", p["event"].as_str().unwrap_or("")).json(&body).timeout(Duration::from_secs(15)).send().await?;
+    let org_id: Uuid = p["org_id"].as_str().and_then(|s| s.parse().ok()).ok_or_else(|| anyhow!("webhook without company"))?;
+    let body = serde_json::to_vec(&json!({ "event": p["event"], "data": p["data"], "sent_at": chrono::Utc::now() }))?;
+    let ts = chrono::Utc::now().timestamp();
+    let sig = webhook_signature(&webhook_secret(&st.secret_key, org_id), ts, &body);
+    let resp = st.http.post(url)
+        .header("X-HR-Event", p["event"].as_str().unwrap_or(""))
+        .header("X-HR-Timestamp", ts.to_string())
+        .header("X-HR-Signature", sig)
+        .header(reqwest::header::CONTENT_TYPE, "application/json")
+        .body(body)
+        .timeout(Duration::from_secs(15)).send().await?;
     if !resp.status().is_success() {
         return Err(anyhow!("webhook answered {}", resp.status()));
     }

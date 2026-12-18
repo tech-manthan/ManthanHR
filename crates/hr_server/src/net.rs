@@ -39,6 +39,29 @@ pub async fn check_host(host: &str, port: u16, allow_private: bool) -> Result<()
     Ok(())
 }
 
+/// A DNS resolver for the server's outgoing web requests that refuses
+/// private addresses at the moment of connecting. Checking a host name once
+/// and connecting later is not enough: a hostile DNS server can answer with
+/// a public address for the check and 127.0.0.1 a second later.
+pub struct GuardedResolver {
+    pub allow_private: bool,
+}
+
+impl reqwest::dns::Resolve for GuardedResolver {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        let allow = self.allow_private;
+        let host = name.as_str().to_string();
+        Box::pin(async move {
+            let addrs: Vec<std::net::SocketAddr> = tokio::net::lookup_host((host.as_str(), 0)).await?.collect();
+            let ok: Vec<std::net::SocketAddr> = addrs.into_iter().filter(|a| allow || !is_private(a.ip())).collect();
+            if ok.is_empty() {
+                return Err(format!("{host} is a private network address, which this server doesn't connect to").into());
+            }
+            Ok(Box::new(ok.into_iter()) as reqwest::dns::Addrs)
+        })
+    }
+}
+
 /// Host and port of an http(s) URL.
 pub fn url_host(url: &str) -> Result<(String, u16)> {
     let (scheme, rest) = url.split_once("://").ok_or_else(|| anyhow!("not a web address"))?;
@@ -82,6 +105,20 @@ mod tests {
         assert!(url_host("ftp://x").is_err());
         assert!(url_host("https://user@evil.com").is_err());
     }
+    #[tokio::test]
+    async fn resolver_refuses_private_addresses_at_connect_time() {
+        // A web server on this machine that the guarded client must not reach.
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = l.local_addr().unwrap().port();
+        tokio::spawn(async move { loop { let _ = l.accept().await; } });
+        let guarded = reqwest::Client::builder().dns_resolver(std::sync::Arc::new(GuardedResolver { allow_private: false })).build().unwrap();
+        let err = guarded.get(format!("http://localhost:{port}/")).timeout(std::time::Duration::from_secs(3)).send().await.unwrap_err();
+        assert!(format!("{err:?}").contains("private network"), "{err:?}");
+        let open = reqwest::Client::builder().dns_resolver(std::sync::Arc::new(GuardedResolver { allow_private: true })).build().unwrap();
+        let r = open.get(format!("http://localhost:{port}/")).timeout(std::time::Duration::from_millis(300)).send().await;
+        assert!(!format!("{r:?}").contains("private network"));
+    }
+
     #[tokio::test]
     async fn refuses_loopback() {
         assert!(check_host("localhost", 80, false).await.is_err());

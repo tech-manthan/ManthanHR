@@ -74,6 +74,13 @@ pub async fn patch_org(State(st): State<AppState>, me: CurrentUser, Json(p): Jso
     Ok(Json(org))
 }
 
+/// The secret the company's webhook receiver uses to check that a call
+/// really came from this server (see X-HR-Signature in the README).
+pub async fn webhook_secret(State(st): State<AppState>, me: CurrentUser) -> ApiResult<Json<Value>> {
+    me.require(Role::Admin)?;
+    Ok(Json(json!({ "secret": crate::worker::webhook_secret(&st.secret_key, me.org_id), "header": "X-HR-Signature", "signed": "<X-HR-Timestamp>.<body>" })))
+}
+
 pub async fn list_users(State(st): State<AppState>, me: CurrentUser) -> ApiResult<Json<Vec<UserRow>>> {
     Ok(Json(sqlx::query_as(&format!("SELECT {USER_COLS} FROM users WHERE org_id=$1 ORDER BY created_at")).bind(me.org_id).fetch_all(&st.pool).await?))
 }

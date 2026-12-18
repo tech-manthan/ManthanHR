@@ -27,7 +27,7 @@ services:
       DATABASE_URL: postgres://hr:${POSTGRES_PASSWORD}@db:5432/hr
       HR_SECRET_KEY: ${HR_SECRET_KEY:?set HR_SECRET_KEY in .env (openssl rand -hex 32)}
       HR_PUBLIC_URL: ${HR_PUBLIC_URL:-http://localhost:8080}
-      HR_OPEN_SIGNUP: ${HR_OPEN_SIGNUP:-true}
+      HR_OPEN_SIGNUP: ${HR_OPEN_SIGNUP:-first}
       HR_ALLOW_PRIVATE_NETWORK: ${HR_ALLOW_PRIVATE_NETWORK:-false}
       LIVEKIT_URL: ${LIVEKIT_URL:-}
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}

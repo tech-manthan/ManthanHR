@@ -108,6 +108,20 @@ pub async fn erase(State(st): State<AppState>, me: CurrentUser, Path(id): Path<U
     Ok(Json(json!({ "erased": true })))
 }
 
+/// The type a stored file is sent back with. The type came from whoever
+/// uploaded it (an applicant, say), so anything that isn't a plain resume
+/// format goes out as a download a browser won't open as a page.
+pub fn safe_content_type(ct: &str) -> &'static str {
+    match ct.split(';').next().unwrap_or("").trim().to_ascii_lowercase().as_str() {
+        "application/pdf" => "application/pdf",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/msword" => "application/msword",
+        "application/rtf" | "text/rtf" => "application/rtf",
+        "text/plain" => "text/plain; charset=utf-8",
+        _ => "application/octet-stream",
+    }
+}
+
 pub async fn download_file(State(st): State<AppState>, me: CurrentUser, Path((id, fid)): Path<(Uuid, Uuid)>) -> ApiResult<Response> {
     let (name, ct, key): (String, String, String) = sqlx::query_as(
         "SELECT filename, content_type, storage_key FROM candidate_files WHERE id=$1 AND candidate_id=$2 AND org_id=$3",
@@ -115,7 +129,7 @@ pub async fn download_file(State(st): State<AppState>, me: CurrentUser, Path((id
     let bytes = st.storage.get(me.org_id, &key).await?;
     let safe: String = name.chars().filter(|c| c.is_ascii_alphanumeric() || "._- ".contains(*c)).collect();
     Ok(Response::builder()
-        .header(header::CONTENT_TYPE, ct)
+        .header(header::CONTENT_TYPE, safe_content_type(&ct))
         .header(header::CONTENT_DISPOSITION, format!("attachment; filename=\"{safe}\""))
         .body(Body::from(bytes))
         .unwrap())
@@ -179,4 +193,16 @@ pub async fn merge_duplicates(State(st): State<AppState>, me: CurrentUser) -> Ap
     }
     tx.commit().await?;
     Ok(Json(json!({ "merged": merges.len() })))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn uploaded_types_cant_become_web_pages() {
+        use super::safe_content_type as t;
+        assert_eq!(t("application/pdf"), "application/pdf");
+        assert_eq!(t("text/html"), "application/octet-stream");
+        assert_eq!(t("image/svg+xml"), "application/octet-stream");
+        assert_eq!(t("TEXT/PLAIN; charset=latin1"), "text/plain; charset=utf-8");
+    }
 }

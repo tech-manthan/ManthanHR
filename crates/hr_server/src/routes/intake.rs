@@ -42,27 +42,39 @@ async fn read_files(mut mp: Multipart, max_bytes: usize) -> ApiResult<Vec<(Strin
 }
 
 /// Unpack resume files from a ZIP, with limits so a hostile archive can't
-/// fill the server.
+/// fill the server. The sizes written in a ZIP can lie, so the limit counts
+/// the bytes actually unpacked.
 pub fn unzip_resumes(bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
+    unzip_resumes_limited(bytes, ZIP_MAX_TOTAL)
+}
+
+pub fn unzip_resumes_limited(bytes: &[u8], max_total: u64) -> Result<Vec<(String, Vec<u8>)>, String> {
     let mut z = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| format!("Not a readable ZIP: {e}"))?;
     if z.len() > ZIP_MAX_ENTRIES {
         return Err(format!("The ZIP has more than {ZIP_MAX_ENTRIES} files. Split it into smaller ones."));
     }
+    let too_big = || format!("The ZIP unpacks to more than {} MB.", max_total / 1024 / 1024);
     let mut total = 0u64;
     let mut out = vec![];
     for i in 0..z.len() {
         let mut f = z.by_index(i).map_err(|e| e.to_string())?;
-        if f.is_dir() { continue; }
-        let name = f.name().rsplit('/').next().unwrap_or("").to_string();
+        if f.is_dir() || f.is_symlink() { continue; }
+        let full = f.name().map_err(|e| e.to_string())?.to_string();
+        let name = full.rsplit(['/', '\\']).next().unwrap_or("").to_string();
         if name.starts_with('.') || name.starts_with("__") || !hr_core::extract::is_resume_file(std::path::Path::new(&name)) {
             continue;
         }
-        total += f.size();
-        if total > ZIP_MAX_TOTAL {
-            return Err("The ZIP unpacks to more than 300 MB.".into());
+        if total.saturating_add(f.size()) > max_total {
+            return Err(too_big());
         }
-        let mut buf = Vec::with_capacity(f.size() as usize);
-        f.by_ref().take(ZIP_MAX_TOTAL).read_to_end(&mut buf).map_err(|e| e.to_string())?;
+        let left = max_total - total;
+        let mut buf = Vec::with_capacity(f.size().min(left).min(64 * 1024 * 1024) as usize);
+        // Read one byte past what is left, to notice an entry that is bigger than it says.
+        f.by_ref().take(left + 1).read_to_end(&mut buf).map_err(|e| e.to_string())?;
+        total += buf.len() as u64;
+        if total > max_total {
+            return Err(too_big());
+        }
         out.push((name, buf));
     }
     Ok(out)
@@ -335,6 +347,26 @@ mod tests {
         assert_eq!(c.name, "Ravi Kumar");
         assert_eq!(c.profile_url.as_deref(), Some("https://www.linkedin.com/in/ravi"));
         assert!(c.skills.contains(&"react".to_string()));
+    }
+
+    #[test]
+    fn zip_bomb_is_refused_by_real_size() {
+        // 5 entries of 1 MB of zeros each squeeze to a few KB; with a 3 MB
+        // limit the unpacking must stop, whatever sizes the ZIP claims.
+        let mut buf = Cursor::new(vec![]);
+        {
+            let mut w = zip::ZipWriter::new(&mut buf);
+            let o = zip::write::SimpleFileOptions::default();
+            for i in 0..5 {
+                w.start_file(format!("r{i}.txt"), o).unwrap();
+                std::io::Write::write_all(&mut w, &vec![b'0'; 1024 * 1024]).unwrap();
+            }
+            w.finish().unwrap();
+        }
+        assert!(buf.get_ref().len() < 100_000);
+        let err = unzip_resumes_limited(buf.get_ref(), 3 * 1024 * 1024).unwrap_err();
+        assert!(err.contains("more than 3 MB"), "{err}");
+        assert_eq!(unzip_resumes_limited(buf.get_ref(), 6 * 1024 * 1024).unwrap().len(), 5);
     }
 
     #[test]

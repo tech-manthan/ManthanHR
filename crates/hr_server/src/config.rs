@@ -34,6 +34,9 @@ pub struct Settings {
     /// Allow anyone to sign up a new company (hosted service). Turn off for
     /// a self-hosted install after the first company exists.
     pub open_signup: bool,
+    /// With open sign-up on, allow it only until the first company exists
+    /// (`HR_OPEN_SIGNUP=first`, the self-hosted default).
+    pub signup_first_only: bool,
     /// Let webhooks and inboxes point at private network addresses
     /// (localhost, 10.x, 192.168.x). Off on the hosted service; a
     /// self-hosted install can turn it on to reach n8n on the same machine.
@@ -66,6 +69,7 @@ impl Default for Settings {
             embedded_worker: true,
             session_hours: 24 * 14,
             open_signup: true,
+            signup_first_only: false,
             allow_private_network: false,
             trust_proxy_headers: false,
             livekit_url: String::new(),
@@ -95,7 +99,10 @@ impl Settings {
         if let Some(v) = env("HR_CORS_ORIGINS") { s.cors_origins = v.split(',').map(|x| x.trim().to_string()).collect(); }
         if let Some(v) = env("HR_PUBLIC_URL") { s.public_url = v; }
         if let Some(v) = env("HR_EMBEDDED_WORKER") { s.embedded_worker = v == "true" || v == "1"; }
-        if let Some(v) = env("HR_OPEN_SIGNUP") { s.open_signup = v == "true" || v == "1"; }
+        if let Some(v) = env("HR_OPEN_SIGNUP") {
+            s.signup_first_only = v == "first";
+            s.open_signup = v == "true" || v == "1" || s.signup_first_only;
+        }
         if let Some(v) = env("HR_AGENT_SECRET") { s.agent_secret = v; }
         if let Some(v) = env("LIVEKIT_URL") { s.livekit_url = v; }
         if let Some(v) = env("LIVEKIT_API_KEY") { s.livekit_api_key = v; }

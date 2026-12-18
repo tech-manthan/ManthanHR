@@ -59,6 +59,10 @@ async fn checked_base(st: &AppState, kind: &str, base: Option<String>) -> ApiRes
     Ok(base)
 }
 
+fn host_of(url: &str) -> Option<(String, u16)> {
+    crate::net::url_host(url).ok().map(|(h, p)| (h.to_lowercase(), p))
+}
+
 fn purpose_for(kind: &str, given: Option<String>) -> ApiResult<String> {
     let def = KINDS.iter().find(|(k, _)| *k == kind).ok_or_else(|| ApiError::bad_request("Unknown provider kind."))?.1;
     let p = given.unwrap_or_else(|| def.into());
@@ -97,8 +101,18 @@ pub async fn create_provider(State(st): State<AppState>, me: CurrentUser, Json(b
 
 pub async fn update_provider(State(st): State<AppState>, me: CurrentUser, Path(id): Path<Uuid>, Json(b): Json<ProviderInput>) -> ApiResult<Json<Value>> {
     me.require(Role::Admin)?;
+    me.require_flag("ai.providers")?;
     let purpose = purpose_for(&b.kind, b.purpose)?;
     let base = checked_base(&st, &b.kind, b.base_url).await?;
+    let old: Option<(String,)> = sqlx::query_as("SELECT base_url FROM model_providers WHERE id=$1 AND org_id=$2").bind(id).bind(me.org_id).fetch_optional(&st.pool).await?;
+    let old = old.ok_or_else(|| ApiError::not_found("Provider"))?.0;
+    // A saved key belongs to the address it was given for. If the address
+    // moves to another host, the old key isn't kept: whoever changes the
+    // address must type the key again, so it can't be sent somewhere new.
+    let host_changed = host_of(&old) != host_of(&base);
+    if host_changed && b.api_key.is_none() {
+        sqlx::query("UPDATE model_providers SET api_key=NULL WHERE id=$1 AND org_id=$2").bind(id).bind(me.org_id).execute(&st.pool).await?;
+    }
     let mut tx = st.pool.begin().await?;
     let r = sqlx::query("UPDATE model_providers SET name=$3, kind=$4, purpose=$5, base_url=$6, models=$7, enabled=$8 WHERE id=$1 AND org_id=$2")
         .bind(id).bind(me.org_id).bind(b.name.trim()).bind(&b.kind).bind(&purpose).bind(&base).bind(&b.models).bind(b.enabled.unwrap_or(true))
@@ -115,6 +129,7 @@ pub async fn update_provider(State(st): State<AppState>, me: CurrentUser, Path(i
 
 pub async fn delete_provider(State(st): State<AppState>, me: CurrentUser, Path(id): Path<Uuid>) -> ApiResult<Json<Value>> {
     me.require(Role::Admin)?;
+    me.require_flag("ai.providers")?;
     let r = sqlx::query("DELETE FROM model_providers WHERE id=$1 AND org_id=$2").bind(id).bind(me.org_id).execute(&st.pool).await?;
     if r.rows_affected() == 0 { return Err(ApiError::not_found("Provider")); }
     audit::log(&st.pool, me.org_id, Some(me.id), "ai_provider.deleted", "model_provider", Some(id.to_string()), json!({})).await?;
@@ -136,6 +151,7 @@ pub struct TestReq {
 /// Send one tiny message to check the address, key and model work.
 pub async fn test_provider(State(st): State<AppState>, me: CurrentUser, Path(id): Path<Uuid>, Json(b): Json<TestReq>) -> ApiResult<Json<Value>> {
     me.require(Role::Admin)?;
+    me.require_flag("ai.providers")?;
     let (kind, base, key, models) = load_provider(&st, me.org_id, id).await?;
     let model = b.model.or_else(|| models.first().cloned()).ok_or_else(|| ApiError::bad_request("Add a model name first, such as gpt-4o-mini or llama3.1."))?;
     let (host, port) = crate::net::url_host(&base).map_err(|e| ApiError::bad_request(e.to_string()))?;

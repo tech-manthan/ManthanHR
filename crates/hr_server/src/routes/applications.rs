@@ -39,6 +39,10 @@ pub async fn set_stage(State(st): State<AppState>, me: CurrentUser, Path(id): Pa
 }
 
 pub async fn history(State(st): State<AppState>, me: CurrentUser, Path(id): Path<Uuid>) -> ApiResult<Json<Vec<Value>>> {
+    // Same answer for "not yours" and "doesn't exist".
+    sqlx::query_scalar::<_, Uuid>("SELECT id FROM applications WHERE id=$1 AND org_id=$2")
+        .bind(id).bind(me.org_id).fetch_optional(&st.pool).await?
+        .ok_or_else(|| crate::error::ApiError::not_found("Application"))?;
     let rows: Vec<(Option<String>, String, Option<String>, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
         "SELECT e.from_stage, e.to_stage, u.name, e.at FROM stage_events e LEFT JOIN users u ON u.id=e.by_user
          WHERE e.application_id=$1 AND e.org_id=$2 ORDER BY e.at",

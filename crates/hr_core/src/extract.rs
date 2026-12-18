@@ -55,12 +55,22 @@ fn extract_pdf(bytes: &[u8]) -> Result<String> {
 static W_PARA: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"</w:p>|<w:br[^>]*/>|<w:tab/>").unwrap());
 static TAGS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<[^>]+>").unwrap());
 
+/// The most text a Word file's body may unpack to (real resumes are well under 5 MB).
+pub const DOCX_MAX_XML: u64 = 50 * 1024 * 1024;
+
 fn extract_docx(bytes: &[u8]) -> Result<String> {
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).context("not a valid .docx file")?;
-    let mut xml = String::new();
+    // A Word file is a ZIP, so a tiny file can unpack to gigabytes. Read
+    // at most DOCX_MAX_XML bytes of the body and refuse anything bigger.
+    let mut raw = Vec::new();
     zip.by_name("word/document.xml")
         .context("this .docx has no document body")?
-        .read_to_string(&mut xml)?;
+        .take(DOCX_MAX_XML + 1)
+        .read_to_end(&mut raw)?;
+    if raw.len() as u64 > DOCX_MAX_XML {
+        bail!("this .docx is too large to read");
+    }
+    let xml = String::from_utf8_lossy(&raw).into_owned();
     let with_breaks = W_PARA.replace_all(&xml, |c: &regex::Captures| {
         if c[0].starts_with("<w:tab") { "\t".to_string() } else { "\n".to_string() }
     });
@@ -110,4 +120,36 @@ pub fn tidy(s: &str) -> String {
         lines.push(l);
     }
     lines.join("\n").trim().to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn docx(body: &[u8]) -> Vec<u8> {
+        let mut buf = Cursor::new(vec![]);
+        {
+            let mut w = zip::ZipWriter::new(&mut buf);
+            w.start_file("word/document.xml", zip::write::SimpleFileOptions::default()).unwrap();
+            std::io::Write::write_all(&mut w, body).unwrap();
+            w.finish().unwrap();
+        }
+        buf.into_inner()
+    }
+
+    #[test]
+    fn reads_a_small_docx() {
+        let d = docx(b"<w:p><w:t>Asha Rao, backend engineer</w:t></w:p><w:p><w:t>Rust &amp; Go for five years</w:t></w:p>");
+        let t = extract_bytes(&d, "docx").unwrap();
+        assert!(t.contains("Asha Rao") && t.contains("Rust & Go"), "{t}");
+    }
+
+    #[test]
+    fn refuses_a_docx_bomb() {
+        // About 51 MB of the same letter squeezes to well under 1 MB.
+        let body = vec![b'a'; (DOCX_MAX_XML + 1024 * 1024) as usize];
+        let d = docx(&body);
+        assert!(d.len() < 1024 * 1024);
+        assert!(extract_bytes(&d, "docx").is_err());
+    }
 }

@@ -18,6 +18,9 @@ use axum::routing::{get, patch, post, put};
 use axum::{Json, Router};
 use serde_json::json;
 
+/// The most a request may send outside the routes that take files.
+pub const SMALL_BODY: usize = 1024 * 1024;
+
 pub fn api() -> Router<AppState> {
     Router::new()
         .route("/health", get(|| async { Json(json!({ "ok": true })) }))
@@ -27,6 +30,7 @@ pub fn api() -> Router<AppState> {
         .route("/auth/password", post(auth::change_password))
         .route("/bootstrap", get(auth::bootstrap))
         .route("/org", get(org::get_org).patch(org::patch_org))
+        .route("/org/webhook-secret", get(org::webhook_secret))
         .route("/users", get(org::list_users).post(org::create_user))
         .route("/users/{id}", patch(org::patch_user))
         .route("/audit", get(org::audit_log))
@@ -38,8 +42,6 @@ pub fn api() -> Router<AppState> {
         .route("/jobs/{id}/rescore", post(jobs::rescore))
         .route("/jobs/{id}/applications", get(jobs::applications).post(applications::add_to_job))
         .route("/jobs/{id}/export", get(export::export))
-        .route("/jobs/{id}/upload", post(intake::upload))
-        .route("/jobs/{id}/import", post(intake::import_table))
         .route("/applications/{id}/stage", put(applications::set_stage))
         .route("/applications/{id}/history", get(applications::history))
         .route("/applications/{id}/draft", post(outreach::draft))
@@ -56,7 +58,6 @@ pub fn api() -> Router<AppState> {
         .route("/intake/log", get(intake::log))
         .route("/intake/keys", get(hooks::list_keys).post(hooks::create_key))
         .route("/intake/keys/{id}", axum::routing::delete(hooks::revoke_key))
-        .route("/public/intake", post(hooks::submit))
         .route("/interviews", get(interviews::list).post(interviews::create))
         .route("/interviews/{id}", get(interviews::get).patch(interviews::patch))
         .route("/interviews/{id}/calendar.ics", get(interviews::ics))
@@ -73,14 +74,29 @@ pub fn api() -> Router<AppState> {
         .route("/ai/agents", get(ai::list_agents).post(ai::create_agent))
         .route("/ai/agents/{id}", put(ai::update_agent))
         .route("/agent/sessions/{room}", get(ai::agent_session))
-        .route("/agent/sessions/{room}/notes", post(ai::agent_note))
         .route("/public/interviews/{token}", get(interviews::public_info))
         .route("/public/interviews/{token}/consent", post(interviews::public_consent))
         .route("/public/interviews/{token}/join", post(interviews::public_join))
         .route("/public/careers/{slug}", get(public::careers))
         .route("/public/careers/{slug}/jobs/{job_id}", get(public::careers_job))
-        .route("/public/careers/{slug}/jobs/{job_id}/apply", post(public::apply))
-        .layer(DefaultBodyLimit::max(310 * 1024 * 1024))
+        // Most requests are small JSON. Keeping their limit low stops anyone
+        // from tying up memory with huge bodies on doors anyone can reach.
+        .layer(DefaultBodyLimit::max(SMALL_BODY))
+        // Routes that take resumes get room for them; each file is still
+        // checked against the company's limits.max_upload_mb.
+        .merge(Router::new()
+            .route("/jobs/{id}/upload", post(intake::upload))
+            .layer(DefaultBodyLimit::max(310 * 1024 * 1024)))
+        .merge(Router::new()
+            .route("/jobs/{id}/import", post(intake::import_table))
+            .route("/public/intake", post(hooks::submit))
+            .layer(DefaultBodyLimit::max(50 * 1024 * 1024)))
+        .merge(Router::new()
+            .route("/public/careers/{slug}/jobs/{job_id}/apply", post(public::apply))
+            .layer(DefaultBodyLimit::max(52 * 1024 * 1024)))
+        .merge(Router::new()
+            .route("/agent/sessions/{room}/notes", post(ai::agent_note))
+            .layer(DefaultBodyLimit::max(4 * 1024 * 1024)))
         .fallback(|| async { crate::error::ApiError::not_found("API route") })
 }
 

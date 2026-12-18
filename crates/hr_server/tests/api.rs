@@ -32,6 +32,7 @@ async fn start() -> Srv {
         embedded_worker: false,
         session_hours: 24,
         open_signup: true,
+        signup_first_only: false,
         allow_private_network: true,
         trust_proxy_headers: false,
         livekit_url: "wss://livekit.test".into(),

@@ -39,6 +39,12 @@ pub async fn signup(State(st): State<AppState>, ip: crate::limit::ClientIp, Json
     if !st.settings.open_signup {
         return Err(ApiError::forbidden("New company sign-up is closed on this server. Ask the administrator for an account."));
     }
+    if st.settings.signup_first_only {
+        let any: Option<Uuid> = sqlx::query_scalar("SELECT id FROM orgs LIMIT 1").fetch_optional(&st.pool).await?;
+        if any.is_some() {
+            return Err(ApiError::forbidden("This server already has its company. Ask the administrator for an account."));
+        }
+    }
     st.limits.hit(&format!("signup:{}", ip.0), 10, std::time::Duration::from_secs(60 * 60))?;
     let email = b.email.trim().to_lowercase();
     if b.company.trim().is_empty() || b.name.trim().is_empty() {
@@ -102,7 +108,10 @@ pub async fn login(State(st): State<AppState>, ip: crate::limit::ClientIp, Json(
     let row: Option<(Uuid, String, bool)> = sqlx::query_as("SELECT id, password_hash, active FROM users WHERE email=$1").bind(&email).fetch_optional(&st.pool).await?;
     // Same answer whether the email exists or not.
     let bad = || ApiError::new(axum::http::StatusCode::UNAUTHORIZED, "bad_login", "Email or password is wrong.");
-    let (id, hash, active) = row.ok_or_else(bad)?;
+    let Some((id, hash, active)) = row else {
+        let _ = auth::verify_password(&b.password, auth::dummy_hash());
+        return Err(bad());
+    };
     if !auth::verify_password(&b.password, &hash) {
         return Err(bad());
     }
@@ -126,6 +135,8 @@ pub struct ChangePassword {
 }
 
 pub async fn change_password(State(st): State<AppState>, me: CurrentUser, Json(b): Json<ChangePassword>) -> ApiResult<Json<Value>> {
+    // Someone holding a stolen session shouldn't get unlimited guesses at the password.
+    st.limits.hit(&format!("password:{}", me.id), 10, std::time::Duration::from_secs(15 * 60))?;
     let (hash,): (String,) = sqlx::query_as("SELECT password_hash FROM users WHERE id=$1").bind(me.id).fetch_one(&st.pool).await?;
     if !auth::verify_password(&b.current, &hash) {
         return Err(ApiError::bad_request("Your current password is wrong."));

@@ -52,6 +52,18 @@ pub fn hash_password(pw: &str) -> anyhow::Result<String> {
         .map_err(|e| anyhow::anyhow!("hash failed: {e}"))
 }
 
+/// A real Argon2 hash of a random password nobody knows. Sign-in checks
+/// against it when the email has no account, so a wrong email takes as long
+/// as a wrong password and the timing doesn't reveal who has an account.
+pub fn dummy_hash() -> &'static str {
+    static H: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    H.get_or_init(|| {
+        let mut raw = [0u8; 24];
+        rand::thread_rng().fill_bytes(&mut raw);
+        hash_password(&hex::encode(raw)).expect("argon2 works")
+    })
+}
+
 pub fn verify_password(pw: &str, hash: &str) -> bool {
     PasswordHash::new(hash).map(|h| Argon2::default().verify_password(pw.as_bytes(), &h).is_ok()).unwrap_or(false)
 }
@@ -147,5 +159,7 @@ mod tests {
         assert!(verify_password("correct horse battery", &h));
         assert!(!verify_password("wrong", &h));
         assert!(Role::Owner > Role::Admin && Role::Admin > Role::Recruiter);
+        assert!(dummy_hash().starts_with("$argon2"));
+        assert!(!verify_password("", dummy_hash()) && !verify_password("correct horse battery", dummy_hash()));
     }
 }

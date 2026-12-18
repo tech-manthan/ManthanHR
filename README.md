@@ -40,7 +40,9 @@ built and how to run it.
 - **Export.** CSV or Excel, filtered by stage or score. Cells that could run
   as spreadsheet formulas are made safe.
 - **Webhooks.** These send new applicants and stage changes to n8n or any
-  other tool. Failed sends are retried.
+  other tool. Failed sends are retried. Each call is signed so the
+  receiver can tell it really came from your server (see
+  [Checking a webhook](#checking-a-webhook)).
 - **Privacy (India's DPDP Act).** Each company has a privacy contact,
   consent text and a retention period. An admin can erase a person, which
   removes their files and data. An audit log keeps a record of important
@@ -50,7 +52,11 @@ built and how to run it.
   - Inbox passwords are encrypted.
   - Login, signup and apply are rate limited.
   - On the hosted server, webhooks and inboxes can't point at private
-    network addresses.
+    network addresses, even through a DNS name that changes after it is checked.
+  - Every page carries browser protections (no framing, a strict content
+    policy, no sniffing).
+  - The security review, its fixes and what is left are in
+    [docs/security/report.md](docs/security/report.md).
 
 ## What's built (phase 2 server)
 
@@ -99,7 +105,6 @@ built and how to run it.
   keywords for now.
 - Recording calls to a file (LiveKit Egress), and a test in a real LiveKit
   call, which needs a LiveKit server.
-- Signed webhooks. Keep webhook URLs private for now.
 - Phase 3 work: job boards, WhatsApp sending through the Business API and
   the agency portal.
 
@@ -128,6 +133,30 @@ E2E_URL=http://127.0.0.1:8080 npm run test:e2e   # renders every screen against 
 Set `HR_WEB_DIR=web/dist` (or `web_dir` in `server.toml`) and the server
 serves the app itself. The Docker image does this for you.
 
+## Checking a webhook
+
+Every webhook call carries two headers:
+
+- `X-HR-Timestamp`: the time it was sent, in seconds.
+- `X-HR-Signature`: `sha256=` followed by an HMAC-SHA256 of
+  `timestamp + "." + body`, made with your company's webhook secret.
+
+An admin can see the secret with `GET /api/v1/org/webhook-secret`. To check a
+call, compute the same HMAC over the raw body and compare. Refuse calls
+whose timestamp is more than five minutes old. In n8n, a Code node can do it:
+
+```js
+const crypto = require('crypto');
+const ts = $json.headers['x-hr-timestamp'];
+const want = 'sha256=' + crypto.createHmac('sha256', 'YOUR_SECRET')
+  .update(ts + '.' + JSON.stringify($json.body)).digest('hex');
+if (want !== $json.headers['x-hr-signature']) throw new Error('Not from ManthanHR');
+if (Math.abs(Date.now() / 1000 - Number(ts)) > 300) throw new Error('Too old');
+return $input.all();
+```
+
+(Use the raw body if your tool gives it. Re-encoding JSON can change spacing.)
+
 ## The desktop app
 
 `desktop/` wraps the same web app in a native window with Tauri 2, for
@@ -148,6 +177,11 @@ cp .env.example .env            # then set POSTGRES_PASSWORD and HR_SECRET_KEY
 docker compose up -d
 curl http://localhost:8080/api/v1/health
 ```
+
+Then open http://localhost:8080 and sign up your company. With
+`HR_OPEN_SIGNUP=first` (the default in `.env.example`) only that first
+company can sign up; you add your team from Settings. Set it to `true` only
+for a hosted service where anyone may create a company.
 
 ## Run it for development
 
@@ -189,6 +223,10 @@ The tests run the real server against the `hr_test` database. They cover:
 - interview consent, joining and scorecards
 - AI providers (with a stand-in model server), agent profiles, and the agent
   worker being refused notes until everyone agrees
+- security: browser protections, oversized requests, sign-in leaks,
+  password guessing, model keys sent to a new address, other companies and
+  lower roles being refused, signed webhooks, and first-company-only signup
+  (`tests/security.rs`)
 
 Set `TEST_DATABASE_URL` to use another database.
 
