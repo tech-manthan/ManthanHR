@@ -3,3 +3,9 @@ data
 docs
 *.md
 server.toml
+web/node_modules
+web/dist
+agent/.venv
+desktop
+mobile
+design

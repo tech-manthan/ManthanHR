@@ -47,7 +47,7 @@ export default function Layout() {
   return (
     <div className="shell">
       <nav className="sidebar" aria-label="Main">
-        <NavLink to="/" className="brand"><span className="logo">S</span><span className="name">ManthanHR</span></NavLink>
+        <NavLink to="/" className="brand"><img className="logo" src="/mark.svg" alt="" /><span className="name">ManthanHR</span></NavLink>
         {MAIN.filter(show).map((n) => (
           <NavLink key={n.to} to={n.to} end={n.to === '/'} className={({ isActive }) => `nav-item${isActive ? ' on' : ''}`}>
             <Icon name={n.icon} />{n.label}
@@ -67,7 +67,7 @@ export default function Layout() {
       </nav>
       <div className="content">
         <header className="topbar">
-          <NavLink to="/" className="brand only-mobile" style={{ padding: 0 }}><span className="logo">S</span></NavLink>
+          <NavLink to="/" className="brand only-mobile" style={{ padding: 0 }}><img className="logo" src="/mark.svg" alt="" /></NavLink>
           <form className="search" onSubmit={submit} role="search">
             <Icon name="search" />
             <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search candidates by name, email or skill" aria-label="Search candidates" />

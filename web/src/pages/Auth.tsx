@@ -8,7 +8,7 @@ function AuthFrame({ children }: { children: ReactNode }) {
   return (
     <div className="auth">
       <aside className="auth-aside">
-        <div className="brand" style={{ padding: 0 }}><span className="logo">S</span><span className="name">ManthanHR</span></div>
+        <div className="brand" style={{ padding: 0 }}><img className="logo" src="/mark.svg" alt="" /><span className="name">ManthanHR</span></div>
         <h2>Hire the right people, faster.</h2>
         <p>ManthanHR reads every resume, ranks applicants against your job description and keeps the whole team on one pipeline.</p>
         <ul style={{ paddingLeft: 18, margin: 0 }}>

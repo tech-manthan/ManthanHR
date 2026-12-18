@@ -97,8 +97,6 @@ built and how to run it.
 - File storage on S3. Files are on the server's disk for now.
 - Smarter matching with embeddings. Scoring is by skills, experience and
   keywords for now.
-- The web, desktop (Tauri) and mobile screens. These wait on the Figma
-  design. Every screen will use this same API.
 - Recording calls to a file (LiveKit Egress), and a test in a real LiveKit
   call, which needs a LiveKit server.
 - Signed webhooks. Keep webhook URLs private for now.
@@ -107,6 +105,28 @@ built and how to run it.
 
 The app never sends email or messages to candidates by itself, and it does
 not scrape LinkedIn or any other site. HR contacts people by hand.
+
+## The web app
+
+`web/` is the React app (TypeScript, Vite) built from the clickable
+prototype in `design/`. It has every screen: sign in and sign up, the setup
+wizard, dashboard, jobs, candidates, the candidate page, pipeline board,
+interviews and scorecards, the video call, intake sources, AI agents, feature
+flags, team and audit log, plan and usage, settings, the public careers page
+and the candidate's join page. Each screen reads the company's feature flags
+from the server, so turning a flag off hides that part without a new build.
+
+```
+cd web
+npm install            # run this in a folder that allows symlinks
+npm run dev            # http://localhost:5173, talks to the server on :8080
+npm run build          # makes web/dist
+npm test               # small unit tests
+E2E_URL=http://127.0.0.1:8080 npm run test:e2e   # renders every screen against a running server
+```
+
+Set `HR_WEB_DIR=web/dist` (or `web_dir` in `server.toml`) and the server
+serves the app itself. The Docker image does this for you.
 
 ## Run it with Docker
 
@@ -195,6 +215,8 @@ crates/hr_server   the API server and background worker
   tests/           end-to-end tests
 config/            feature flag and plan defaults
 agent/             the AI interview agent (Python)
+web/               the web app (React), also used inside the desktop app
+design/            the clickable prototype, FigCraft file and logos
 docs/integrations/ how to connect Google Forms, Microsoft Forms and others
 docs/prototype/    the earlier single-user version, kept for reference
 ```
