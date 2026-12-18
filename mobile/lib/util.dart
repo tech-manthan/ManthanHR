@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 
 const brand = Color(0xFF4F46E5);
@@ -99,4 +99,26 @@ class ErrorText extends StatelessWidget {
 
 void toast(BuildContext context, String msg, {bool error = false}) {
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), backgroundColor: error ? const Color(0xFFB42318) : null));
+}
+
+/// A candidate's link, only if it is a plain web link (http or https).
+/// Links come from resumes and forms, so anything else is not opened.
+Uri? safeWebUri(String? raw) {
+  if (raw == null) return null;
+  final t = raw.trim();
+  if (t.isEmpty || t.length > 2000 || RegExp(r'[\s"<>`\\]').hasMatch(t)) return null;
+  final u = Uri.tryParse(t);
+  if (u == null || (u.scheme != 'https' && u.scheme != 'http') || u.host.isEmpty) return null;
+  return u;
+}
+
+/// Plain http sends the sign-in token unprotected, so it is only allowed for
+/// this phone, a private network or a .local name. Everything else needs https.
+bool plainHttpAllowed(String host) {
+  final h = host.toLowerCase();
+  if (h == 'localhost' || h.endsWith('.local') || h == '::1' || h == '[::1]') return true;
+  final p = h.split('.').map(int.tryParse).toList();
+  if (p.length != 4 || p.any((x) => x == null || x < 0 || x > 255)) return false;
+  final a = p[0]!, b = p[1]!;
+  return a == 10 || a == 127 || (a == 192 && b == 168) || (a == 172 && b >= 16 && b <= 31) || (a == 100 && b >= 64 && b <= 127);
 }

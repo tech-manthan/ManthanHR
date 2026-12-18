@@ -140,6 +140,18 @@ pub fn normalize_email(e: &str) -> Option<String> {
     if EMAIL.is_match(&e) { Some(e) } else { None }
 }
 
+/// A link that is safe to show as a clickable link: http or https only, no
+/// spaces, quotes or angle brackets, at most 2000 characters. Anything else
+/// (`javascript:`, `data:`, `file:`) is dropped.
+pub fn safe_link(u: &str) -> Option<String> {
+    let u = u.trim();
+    let lower = u.to_ascii_lowercase();
+    let ok_scheme = lower.starts_with("https://") || lower.starts_with("http://");
+    let ok_chars = !u.chars().any(|c| c.is_control() || c.is_whitespace() || matches!(c, '"' | '<' | '>' | '\\' | '`'));
+    let host_ok = u.splitn(2, "://").nth(1).map(|r| !r.is_empty() && !r.starts_with('/')).unwrap_or(false);
+    (ok_scheme && ok_chars && host_ok && u.len() <= 2000).then(|| u.to_string())
+}
+
 pub fn find_links(text: &str) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     for m in URL.find_iter(text) {
@@ -430,5 +442,19 @@ mod tests {
         assert!(j.required_skills.contains(&"rust".to_string()), "{:?}", j.required_skills);
         assert!(j.nice_skills.contains(&"kubernetes".to_string()), "{:?}", j.nice_skills);
         assert!(!j.required_skills.contains(&"aws".to_string()));
+    }
+}
+
+#[cfg(test)]
+mod link_tests {
+    use super::safe_link;
+    #[test]
+    fn only_web_links_are_kept() {
+        assert_eq!(safe_link(" https://www.linkedin.com/in/ravi ").as_deref(), Some("https://www.linkedin.com/in/ravi"));
+        assert!(safe_link("http://example.com").is_some());
+        for bad in ["javascript:alert(1)", "JAVASCRIPT:alert(1)", "data:text/html,<b>x</b>", "file:///etc/passwd",
+                    "httpjavascript:alert(1)", "https://", "https:///x", "https://a.com/\"onmouseover=1", "https://a.com/ x", "intent://x#Intent;end"] {
+            assert!(safe_link(bad).is_none(), "{bad}");
+        }
     }
 }

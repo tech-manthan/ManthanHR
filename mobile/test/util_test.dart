@@ -28,4 +28,21 @@ void main() {
     expect(greeting(DateTime(2026, 1, 1, 14)), 'Good afternoon');
     expect(greeting(DateTime(2026, 1, 1, 20)), 'Good evening');
   });
+
+  test('only web links from candidates are opened', () {
+    expect(safeWebUri(' https://www.linkedin.com/in/ravi ')?.host, 'www.linkedin.com');
+    expect(safeWebUri('http://example.com/x'), isNotNull);
+    for (final bad in ['javascript:alert(1)', 'JAVASCRIPT:alert(1)', 'intent://x#Intent;end', 'tel:123', 'file:///etc/passwd', 'https://', 'https://a.com/"x', null, '']) {
+      expect(safeWebUri(bad), isNull, reason: '$bad');
+    }
+  });
+
+  test('plain http only for this phone and private networks', () {
+    for (final ok in ['localhost', '127.0.0.1', '10.0.0.5', '192.168.1.20', '172.20.0.3', 'hr.local']) {
+      expect(plainHttpAllowed(ok), isTrue, reason: ok);
+    }
+    for (final bad in ['hr.example.com', '8.8.8.8', '172.32.0.1', '192.169.0.1', 'localhost.evil.com', '10.0.0']) {
+      expect(plainHttpAllowed(bad), isFalse, reason: bad);
+    }
+  });
 }

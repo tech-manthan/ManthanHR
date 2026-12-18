@@ -54,3 +54,12 @@ export function stageBadge(stage: string): string {
 export function splitList(s: string): string[] {
   return s.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
 }
+
+/** A link that is safe to put in href: http or https only. Anything else
+ *  (javascript:, data:, file:) gives undefined, so nothing is linked. */
+export function safeHref(u: string | null | undefined): string | undefined {
+  if (!u) return undefined;
+  const t = u.trim();
+  if (!/^https?:\/\/[^\s/]/i.test(t) || /[\s"<>`\\]/.test(t)) return undefined;
+  return t;
+}

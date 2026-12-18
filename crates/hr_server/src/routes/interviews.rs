@@ -248,6 +248,12 @@ pub async fn patch(State(st): State<AppState>, me: CurrentUser, Path(id): Path<U
         sqlx::query("UPDATE interview_participants SET consent=NULL, consent_at=NULL, consent_text=NULL WHERE interview_id=$1").bind(id).execute(&st.pool).await?;
     }
     audit::log(&st.pool, me.org_id, Some(me.id), "interview.updated", "interview", Some(id.to_string()), json!({ "status": b.status, "starts_at": b.starts_at })).await?;
+    if matches!(b.status.as_deref(), Some("cancelled" | "done")) && row.mode == "video" && !st.settings.livekit_url.is_empty() {
+        // Close the call for anyone still in it.
+        if let Err(e) = livekit::end_room(&st.settings, &row.room_name).await {
+            tracing::warn!(error = %e, room = %row.room_name, "could not end the LiveKit room");
+        }
+    }
     Ok(Json(row))
 }
 
@@ -258,6 +264,13 @@ pub async fn new_link(State(st): State<AppState>, me: CurrentUser, Path((id, pid
     let (tok, hash) = new_invite();
     let r = sqlx::query("UPDATE interview_participants SET invite_hash=$3 WHERE id=$1 AND interview_id=$2").bind(pid).bind(id).bind(hash).execute(&st.pool).await?;
     if r.rows_affected() == 0 { return Err(ApiError::not_found("Participant")); }
+    // Whoever was in the call with the old link is taken out.
+    let iv = load(&st, &me, id).await?;
+    if iv.mode == "video" && !st.settings.livekit_url.is_empty() {
+        if let Err(e) = livekit::remove_participant(&st.settings, &iv.room_name, &pid.to_string()).await {
+            tracing::warn!(error = %e, "could not remove the participant from the LiveKit room");
+        }
+    }
     audit::log(&st.pool, me.org_id, Some(me.id), "interview.link_reissued", "interview", Some(id.to_string()), json!({ "participant_id": pid })).await?;
     Ok(Json(json!({ "link": invite_link(&st, &tok) })))
 }
@@ -364,7 +377,11 @@ async fn join_room(st: &AppState, inv: &Invite) -> ApiResult<Json<Value>> {
     if st.settings.livekit_url.is_empty() {
         return Err(ApiError::new(axum::http::StatusCode::SERVICE_UNAVAILABLE, "livekit_missing", "Video calls aren't set up on this server yet."));
     }
-    let ttl = (closes - now).num_seconds().max(60);
+    // Short tickets: LiveKit renews them for people already in the call, so a
+    // ticket that leaks, or belongs to a replaced link, soon stops working.
+    let ttl = (closes - now).num_seconds().clamp(60, 10 * 60);
+    livekit::open_room(&st.settings, &iv.room_name).await
+        .map_err(|e| ApiError::new(axum::http::StatusCode::SERVICE_UNAVAILABLE, "livekit_down", format!("The video server can't be reached right now ({e}).")))?;
     let token = livekit::access_token(&st.settings.livekit_api_key, &st.settings.livekit_api_secret, &livekit::Grant {
         room: &iv.room_name,
         identity: &inv.pid.to_string(),

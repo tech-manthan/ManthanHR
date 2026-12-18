@@ -112,7 +112,10 @@ pub async fn load_job(st: &AppState, org_id: Uuid, job_id: Uuid) -> ApiResult<Jo
 
 /// Store one person: merge with an existing record if it is the same person,
 /// attach the file, and add or rescore their application for the job.
-pub async fn ingest(st: &AppState, cx: &Context, item: &str, input: CandidateInput, file: Option<StoredFile>) -> ApiResult<ItemResult> {
+pub async fn ingest(st: &AppState, cx: &Context, item: &str, mut input: CandidateInput, file: Option<StoredFile>) -> ApiResult<ItemResult> {
+    // Links are shown as clickable links in the apps, so keep only web links.
+    input.profile_url = input.profile_url.as_deref().and_then(hr_core::parse::safe_link);
+    input.links = input.links.iter().filter_map(|l| hr_core::parse::safe_link(l)).collect();
     let (email_norm, phone_norm) = match_keys(input.email.as_deref(), input.phone.as_deref());
     if email_norm.is_none() && phone_norm.is_none() && input.resume_text.trim().len() < 30 {
         let r = ItemResult { item: item.into(), outcome: Outcome::Skipped, message: "No email, phone or readable resume text.".into(), candidate_id: None, score: None };

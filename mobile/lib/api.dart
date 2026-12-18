@@ -4,6 +4,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'util.dart';
+
 /// An error the server or the network gave, in words people can read.
 class ApiError implements Exception {
   ApiError(this.status, this.code, this.message);
@@ -44,8 +46,12 @@ class Api {
     if (!url.startsWith('http://') && !url.startsWith('https://')) url = 'https://$url';
     final uri = Uri.tryParse(url);
     if (uri == null || uri.host.isEmpty) throw ApiError(0, 'bad_url', "That address doesn't look right.");
+    if (uri.scheme == 'http' && !plainHttpAllowed(uri.host)) {
+      throw ApiError(0, 'needs_https', 'Use an https:// address. Plain http would send your sign-in unprotected.');
+    }
     try {
-      final r = await _http.get(Uri.parse('$url/api/v1/health')).timeout(const Duration(seconds: 10));
+      final check = http.Request('GET', Uri.parse('$url/api/v1/health'))..followRedirects = false;
+      final r = await _http.send(check).timeout(const Duration(seconds: 10));
       if (r.statusCode != 200) throw ApiError(r.statusCode, 'not_manthanhr', 'No ManthanHR server answered at that address.');
     } on ApiError {
       rethrow;
@@ -70,7 +76,8 @@ class Api {
 
   Future<dynamic> request(String method, String path, {Object? body, bool auth = true}) async {
     if (server == null) throw ApiError(0, 'no_server', 'Set the server address first.');
-    final req = http.Request(method, _uri(path));
+    // Never follow a redirect: it could carry the sign-in token to another address.
+    final req = http.Request(method, _uri(path))..followRedirects = false;
     if (auth && _token != null) req.headers['Authorization'] = 'Bearer $_token';
     if (body != null) {
       req.headers['Content-Type'] = 'application/json';

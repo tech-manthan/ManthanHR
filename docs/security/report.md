@@ -8,16 +8,21 @@ system was touched.
 
 ## Summary
 
-The review found 15 problems. All 15 are fixed, and each fix has a test.
-Seven known-but-unfixed risks are listed under "Accepted risks", with the
-reason. A live attack run of 31 tries against the local server was all
-blocked after the fixes.
+The review found 22 problems. All 22 are fixed, and each fix has a test.
+The known-but-unfixed risks are listed under "Accepted risks", with the
+reason. After the fixes, a live attack run of 31 tries against the local
+server was all blocked, and a real three-person video call passed 18 of 18
+checks.
 
 | Severity | Found | Fixed |
 |---|---|---|
 | High | 5 | 5 |
-| Medium | 7 | 7 |
-| Low | 3 | 3 |
+| Medium | 10 | 10 |
+| Low | 7 | 7 |
+
+A second round on 18 December 2026 added the phone app (now compiled with
+Flutter 3.50.3), a real LiveKit call and the Docker install: findings M8 to
+M10 and L4 to L7.
 
 ## How it was tested
 
@@ -34,7 +39,15 @@ blocked after the fixes.
    limits, an interviewer reaching calls they are not on, the agent API,
    password guessing and oversized requests. 31 of 31 blocked.
 5. **Deploy review** of `Dockerfile`, `agent/Dockerfile`,
-   `docker-compose.yml` and `.env.example`.
+   `docker-compose.yml` and `.env.example`, then a real run: Docker 29 built
+   the server and agent images, `docker compose up` started the database
+   and server, and the checks in "What was checked" ran against it.
+6. **Real video call** with LiveKit server 1.14 on the same machine: an
+   interviewer, a candidate and an observer joined through the app's
+   tickets, audio went across, and the room rules were tried
+   (`scripts/live_call_test.py`, 18 checks).
+7. **Phone app:** `flutter analyze`, `flutter test` and a full compile, plus
+   a code review of how it stores the sign-in and opens links.
 
 ## Findings and fixes
 
@@ -126,6 +139,39 @@ could use the server's disk, CPU and AI budget set by the host.
 only the first company can sign up.
 *Test:* `a_self_hosted_server_takes_only_its_first_company`.
 
+**M8. Ending an interview didn't end the call.** Marking an interview done
+or cancelled left people in the LiveKit room, and their tickets kept
+working for up to an hour, so a call could go on (or be rejoined) after HR
+had closed it.
+*Fix:* the server ends the room when the interview is marked done or
+cancelled; it opens the room itself when someone joins; tickets last 10
+minutes (LiveKit renews them during the call); and the README tells hosts to
+set LiveKit's `room.auto_create: false`, so an old ticket can't reopen an
+ended call.
+*Tests:* "marking the interview done ends the call for everyone" and "an
+old ticket can't reopen an ended call" in `scripts/live_call_test.py`;
+`admin_tokens_are_short_and_for_one_room`.
+
+**M9. Phone app could send the sign-in over plain http, and followed
+redirects.** Any `http://` server address was accepted, so the token could
+cross the internet unprotected, and a redirect could carry it to another
+address.
+*Fix:* plain http only for this phone, a private network or a `.local`
+name; requests never follow redirects.
+*Test:* "plain http only for this phone and private networks" in
+`mobile/test/util_test.dart`.
+
+**M10. Candidate links weren't checked before being made clickable.** The
+web app put a candidate's profile link straight into a link, and the phone
+app opened it. Today every intake path happens to keep only http links, but
+one loose check (`starts_with("http")` in CSV import) showed how easily a
+`javascript:` link could slip in and run in HR's browser.
+*Fix:* the server keeps only plain web links when a candidate is added
+(`safe_link`), and the web and phone apps check again before linking
+(`safeHref`, `safeWebUri`).
+*Tests:* `only_web_links_are_kept` (server), `safeHref` (web), "only web
+links from candidates are opened" (phone).
+
 ### Low
 
 **L1. Sign-in timing showed which emails have accounts.** An unknown email
@@ -143,6 +189,28 @@ could guess the current password without limit.
   empty list instead of "not found". No data leaked, but it now answers
   "not found" like every other route.
 - The agent's Docker container ran as root. It now runs as its own user.
+
+**L4. A replaced invite link stayed in the call.** Making a new link for
+someone stopped the old link from giving new tickets, but whoever was
+already in the call with it stayed.
+*Fix:* the server takes that person out of the room.
+*Test:* "replacing a link takes that person out of the call".
+
+**L5. Observers could send messages into the call.** Their tickets blocked
+audio and video but not data messages.
+*Fix:* observers can't send data either.
+*Test:* "observer ticket can't speak, show video or send messages".
+
+**L6. Phone app backups.** Android's backup was on, so app data could be
+copied off the phone.
+*Fix:* `android:allowBackup="false"`. The token itself is in the Keystore.
+
+**L7. The Docker quick start refused to start.** `docker compose up`
+required the AI agent's settings even though the agent is optional, so a
+first-time host would have had to fill in secrets they don't use. (A setup
+bug more than a security one, found in the real Docker run.)
+*Fix:* the agent's settings are optional in the compose file, and the
+agent refuses to run without them.
 
 ## What was checked and found sound
 
@@ -168,9 +236,20 @@ could guess the current password without limit.
   with the call. Observers can't speak or show video. Invite links are
   stored hashed. Recording and notes are refused until everyone in the call
   has agreed, and this is checked again when the agent saves notes.
-- **Docker:** the server runs as a non-root user, the database isn't
-  published to the network, the database password and secret key must be
-  set, and private-network webhooks are off by default.
+- **Docker (run for real):** the server runs as user `hr` (uid 999) and the
+  agent as `agent`; the database isn't published outside Docker; the
+  database password and secret key must be set; the web app is served with
+  the browser protections; only the first company could sign up (the
+  second got "This server already has its company"); webhooks to
+  127.0.0.1, 169.254.169.254 (cloud metadata) and the `db` container were
+  refused. The agent image registered with LiveKit as `hr-interview-agent`.
+- **Video calls (run for real):** consent is asked before joining when
+  recording is on, and saying no still lets you join; tickets are for one
+  room with no admin rights; observers are refused when they try to speak;
+  a forged ticket is refused by LiveKit; an old candidate link stops
+  working.
+- **Phone app:** the sign-in token is in the Keychain or Keystore, not
+  plain settings; the app never sends messages itself.
 
 ## Accepted risks
 
@@ -186,14 +265,22 @@ could guess the current password without limit.
 | `cargo audit`: `libsqlite3-sys` and `rsa` are listed in `Cargo.lock` through SQLx's optional parts but are not built into the server (`cargo tree` shows nothing). | Not compiled in. | Goes away when SQLx trims its lock file. |
 | `lexical-core` (marked unsound) comes in through the `imap` library. | `imap` 3 is still an early test version. | Move to `imap` 3 or `async-imap`. |
 | `chrono` and `ttf-parser` are marked unmaintained. | Warnings only, no known hole. | Watch for replacements. |
+| A ticket that leaks can join for up to 10 minutes. | Short tickets are the LiveKit way; ending the interview ends the room. | Nothing more without LiveKit changes. |
+| In the call itself, LiveKit may not list a silent participant to people who joined earlier. | LiveKit's behaviour, seen in the real call. The app's own interview page lists everyone invited, observers included. | Show the invited list inside the call screen too. |
 
 ## Not tested
 
-- The phone app was not compiled (no Flutter on the review machine), so it
-  was reviewed as code only.
-- A real LiveKit call, and the desktop app's camera in a call.
-- Running the Docker images (no Docker on the review machine). The files
-  were read, not run.
+- The phone app on a real Android or iPhone. It was compiled (as a web build)
+  and its tests pass, but no Android build was made: the Android SDK
+  download wasn't reachable from the review machine, and iOS needs a Mac.
+- The AI agent speaking in a call. It registered with LiveKit, but a real
+  conversation needs speech and AI model accounts.
+- The camera in the desktop app during a call, and video (the call test
+  sent audio).
+- The exact production Docker image: Debian's package mirror wasn't
+  reachable from the review machine, so the test image used a Rust base
+  that already had the same libraries. Everything else in the Dockerfile
+  and compose file was the same.
 - Windows and macOS builds of the desktop app.
 - Load and denial-of-service testing beyond the size and rate limits above.
 - A test by an outside security firm. This review is not a substitute for
@@ -206,4 +293,7 @@ cargo test --workspace                     # includes tests/security.rs
 cargo audit
 cd web && npm audit
 cd agent && pip-audit -r requirements.txt && pytest
+cd mobile && flutter analyze && flutter test
+HR_URL=http://127.0.0.1:8080 python3 scripts/attack_probe.py        # your own server only
+HR_URL=... HR_DB=... python scripts/live_call_test.py               # needs a LiveKit server
 ```

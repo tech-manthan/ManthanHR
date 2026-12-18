@@ -183,6 +183,10 @@ Then open http://localhost:8080 and sign up your company. With
 company can sign up; you add your team from Settings. Set it to `true` only
 for a hosted service where anyone may create a company.
 
+This was checked with Docker 29 on Linux: the database and server start, the
+web app loads, the server runs as a non-root user and the database isn't
+reachable from outside.
+
 ## Run it for development
 
 You need Rust and Postgres 16.
@@ -257,6 +261,28 @@ plans), recording needs a company to turn on `interviews.recording`, and AI
 agents need `ai.agents`. Without the LiveKit settings, joining a video call
 answers that video isn't set up.
 
+In your LiveKit server's config, turn off automatic rooms so only ManthanHR
+can open a call, and an old ticket can't reopen a call that was ended:
+
+```yaml
+room:
+  auto_create: false
+```
+
+What ManthanHR does with LiveKit:
+
+- It opens the room when the first person joins, and ends it for everyone
+  when the interview is marked done or cancelled.
+- Each ticket is for one person in one room and lasts 10 minutes; LiveKit
+  renews it for people already in the call.
+- Observers can watch and listen but can't speak, show video or send
+  messages.
+- Making a new link for someone takes the holder of the old link out of the
+  call.
+
+This was checked with a real LiveKit server (1.14) and three people in a
+call: `scripts/live_call_test.py`.
+
 ## Layout
 
 ```
@@ -270,6 +296,8 @@ web/               the web app (React), also used inside the desktop app
 desktop/           the desktop app (Tauri 2)
 mobile/            the phone app (Flutter)
 design/            the clickable prototype, FigCraft file and logos
+scripts/           attack checks and a real-call check to run against your own server
+docs/security/     the security review and what it fixed
 docs/integrations/ how to connect Google Forms, Microsoft Forms and others
 docs/prototype/    the earlier single-user version, kept for reference
 ```

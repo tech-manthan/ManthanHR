@@ -48,10 +48,10 @@ services:
       - server
     environment:
       HR_SERVER_URL: http://server:8080
-      HR_AGENT_SECRET: ${HR_AGENT_SECRET:?set HR_AGENT_SECRET in .env}
-      LIVEKIT_URL: ${LIVEKIT_URL:?set LIVEKIT_URL in .env}
-      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?set LIVEKIT_API_KEY in .env}
-      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?set LIVEKIT_API_SECRET in .env}
+      HR_AGENT_SECRET: ${HR_AGENT_SECRET:-}
+      LIVEKIT_URL: ${LIVEKIT_URL:-}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
 
 volumes:
   db:

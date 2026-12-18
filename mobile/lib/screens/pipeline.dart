@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../session.dart';
@@ -86,7 +86,7 @@ class _PipelineScreenState extends State<PipelineScreen> {
         onRefresh: _loadApps,
         child: ListView(padding: const EdgeInsets.all(16), children: [
           DropdownButtonFormField<String>(
-            value: _jobId,
+            initialValue: _jobId,
             decoration: const InputDecoration(labelText: 'Job', border: OutlineInputBorder()),
             items: [for (final j in _jobs) DropdownMenuItem(value: '${j['id']}', child: Text('${j['title']}', overflow: TextOverflow.ellipsis))],
             onChanged: (v) async { setState(() { _jobId = v; _apps = []; }); await _loadApps(); },

@@ -20,6 +20,11 @@ struct Srv {
 async fn start() -> Srv {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let data = std::env::temp_dir().join(format!("hr-test-{}", uuid::Uuid::new_v4()));
+    // A stand-in for LiveKit's room API (the server opens and ends rooms).
+    let lk = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let lk_url = format!("ws://{}", lk.local_addr().unwrap());
+    let lk_app = axum::Router::new().route("/twirp/livekit.RoomService/{method}", axum::routing::post(|| async { axum::Json(serde_json::json!({})) }));
+    tokio::spawn(async move { axum::serve(lk, lk_app).await.unwrap() });
     let settings = Settings {
         database_url: std::env::var("TEST_DATABASE_URL").unwrap_or_else(|_| "postgres://postgres@localhost:5432/hr_test".into()),
         bind: "127.0.0.1:0".into(),
@@ -35,7 +40,7 @@ async fn start() -> Srv {
         signup_first_only: false,
         allow_private_network: true,
         trust_proxy_headers: false,
-        livekit_url: "wss://livekit.test".into(),
+        livekit_url: lk_url,
         livekit_api_key: "devkey".into(),
         livekit_api_secret: "devsecret-devsecret-devsecret-00".into(),
         agent_secret: "agent-secret-for-tests-0123456789".into(),
@@ -435,7 +440,7 @@ async fn interviews_need_everyones_consent_before_recording() {
     assert_eq!(st, StatusCode::PRECONDITION_REQUIRED, "must answer the consent question first");
     s.ok("POST", &format!("/public/interviews/{ctoken}/consent"), None, Some(json!({"agree": true}))).await;
     let joined = s.ok("POST", &format!("/public/interviews/{ctoken}/join"), None, None).await;
-    assert_eq!(joined["url"], "wss://livekit.test");
+    assert!(joined["url"].as_str().unwrap().starts_with("ws://127.0.0.1:"));
     assert_eq!(joined["token"].as_str().unwrap().split('.').count(), 3);
 
     let view = s.ok("GET", &format!("/interviews/{iid}"), Some(&owner), None).await;

@@ -5,7 +5,7 @@ import { useBoot, useSession } from '../session';
 import { Avatar, Confirm, CopyButton, Dialog, Empty, ErrorNote, Loading, Score, useAction, useLoad, useToast } from '../components/ui';
 import ScheduleDialog from '../components/ScheduleDialog';
 import type { Candidate, CandidateApp, CandidateFile, Interview, StageChange, Template } from '../types';
-import { fmt, stageBadge } from '../util';
+import { fmt, safeHref, stageBadge } from '../util';
 
 interface Detail { candidate: Candidate; applications: CandidateApp[]; files?: CandidateFile[] }
 
@@ -49,7 +49,7 @@ export default function CandidateDetail() {
             {app && <span className={stageBadge(app.stage)}>{app.stage}</span>}
             {c.open_to_work && <span className="bd g">Says open to work</span>}
             <span className={c.consent ? 'bd g' : 'bd y'}>{c.consent ? `Consent given ${fmt.date(c.consent_at)}` : 'No consent on record'}</span>
-            {c.profile_url && <a className="bd b" href={c.profile_url} target="_blank" rel="noreferrer noopener">Profile link</a>}
+            {safeHref(c.profile_url) && <a className="bd b" href={safeHref(c.profile_url)} target="_blank" rel="noreferrer noopener">Profile link</a>}
           </span>
         </div>
         {app && <div className="col gap4" style={{ alignItems: 'center' }}><Score value={app.score} big /><span className="mu small">Match score</span></div>}

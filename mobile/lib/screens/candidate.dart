@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
@@ -96,7 +96,7 @@ class CandidateScreen extends StatelessWidget {
               if (c['email'] != null) _row(Icons.mail_outline, '${c['email']}', () => _open(context, Uri(scheme: 'mailto', path: '${c['email']}'))),
               if (c['phone'] != null) _row(Icons.call_outlined, '${c['phone']}', () => _open(context, Uri(scheme: 'tel', path: '${c['phone']}'))),
               if (c['phone'] != null) _row(Icons.chat_outlined, 'WhatsApp', () => _open(context, Uri.parse('https://wa.me/${'${c['phone']}'.replaceAll(RegExp(r'[^0-9]'), '')}'))),
-              if (c['profile_url'] != null) _row(Icons.open_in_new, 'Open profile', () => _open(context, Uri.parse('${c['profile_url']}'))),
+              if (safeWebUri(c['profile_url'] as String?) case final u?) _row(Icons.open_in_new, 'Open profile', () => _open(context, u)),
               const SizedBox(height: 8),
               Text(c['consent'] == true ? 'Agreed to data use${parseTime(c['consent_at']) != null ? ' on ${dayOf(parseTime(c['consent_at'])!)}' : ''}' : 'No consent on record', style: const TextStyle(color: muted, fontSize: 12)),
             ])),

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../session.dart';
@@ -50,7 +50,7 @@ class _CandidatesScreenState extends State<CandidatesScreen> {
             if (_jobs.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Text('No open jobs yet. Add one from the web app.', textAlign: TextAlign.center, style: TextStyle(color: muted)))
             else ...[
               DropdownButtonFormField<String>(
-                value: _job,
+                initialValue: _job,
                 isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Job'),
                 items: [for (final j in _jobs) DropdownMenuItem(value: '${j['id']}', child: Text('${j['title']}', overflow: TextOverflow.ellipsis))],

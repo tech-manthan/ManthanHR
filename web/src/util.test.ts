@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { initials, scoreClass, sourceLabel, splitList, toLocalInput } from './util';
+import { initials, safeHref, scoreClass, sourceLabel, splitList, toLocalInput } from './util';
 import { qs } from './api';
 
 describe('util', () => {
@@ -26,5 +26,14 @@ describe('util', () => {
     expect(s).toContain('limit=20');
     expect(s).not.toContain('x=');
     expect(s).not.toContain('y=');
+  });
+});
+
+describe('safeHref', () => {
+  it('keeps web links and drops script links', () => {
+    expect(safeHref(' https://www.linkedin.com/in/ravi ')).toBe('https://www.linkedin.com/in/ravi');
+    for (const bad of ['javascript:alert(1)', 'JaVaScRiPt:alert(1)', ' javascript:alert(1)', 'data:text/html,x', 'https://', 'https://a.com/"x', null, '']) {
+      expect(safeHref(bad as string)).toBeUndefined();
+    }
   });
 });

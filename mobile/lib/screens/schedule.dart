@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../session.dart';
@@ -232,7 +232,7 @@ class _NewInterviewScreenState extends State<NewInterviewScreen> {
           onTap: _pickDate,
         ),
         DropdownButtonFormField<int>(
-          value: _minutes,
+          initialValue: _minutes,
           decoration: const InputDecoration(labelText: 'Length', border: OutlineInputBorder()),
           items: [for (final m in [15, 30, 45, 60, 90]) DropdownMenuItem(value: m, child: Text('$m minutes'))],
           onChanged: (v) => setState(() => _minutes = v ?? 45),
