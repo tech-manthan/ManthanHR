@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "What the ManthanHR window may do: open its own dialogs and links, nothing else.",
+  "windows": ["main"],
+  "permissions": ["core:default", "dialog:allow-save"]
+}

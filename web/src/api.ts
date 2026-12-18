@@ -120,6 +120,12 @@ export async function download(path: string, fallbackName: string) {
   const m = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
   const name = m ? decodeURIComponent(m[1]) : fallbackName;
   const blob = await res.blob();
+  if (isAppShell() && tauriInvoke()) {
+    // The desktop app saves through its own dialog; its window can't follow download links.
+    const bytes = Array.from(new Uint8Array(await blob.arrayBuffer()));
+    await tauriInvoke()!('save_file', { name, bytes });
+    return;
+  }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = name;
@@ -127,4 +133,26 @@ export async function download(path: string, fallbackName: string) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+type Invoke = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
+function tauriInvoke(): Invoke | null {
+  const w = window as any;
+  return w.__TAURI_INTERNALS__?.invoke || w.__TAURI__?.core?.invoke || null;
+}
+
+/** In the desktop app, open outside links (profiles, email, WhatsApp) in the
+ * person's own browser or mail app instead of inside the app window. */
+export function routeOutsideLinks() {
+  const invoke = tauriInvoke();
+  if (!invoke) return;
+  document.addEventListener('click', (e) => {
+    const a = (e.target as HTMLElement | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
+    if (!a) return;
+    const href = a.href;
+    const outside = href.startsWith('mailto:') || ((href.startsWith('http://') || href.startsWith('https://')) && new URL(href).origin !== location.origin);
+    if (!outside) return;
+    e.preventDefault();
+    invoke('open_link', { url: href }).catch(() => {});
+  }, true);
 }

@@ -116,7 +116,7 @@ export default function CandidateDetail() {
 
           <section className="card col gap8">
             <h2 className="h3">Privacy</h2>
-            <p className="mu">{c.consent ? `Agreed to data use on ${fmt.date(c.consent_at)}.` : 'No consent on record for this person.'} Data is kept for {boot.org.retention_days} days.</p>
+            <p className="mu">{c.consent ? `Agreed to data use on ${fmt.date(c.consent_at)}.` : 'No consent on record for this person.'} Your company's retention setting is {boot.org.retention_days} days.</p>
             {boot.permissions.erase_candidates && <button className="btn link" style={{ alignSelf: 'flex-start', color: 'var(--red)' }} onClick={() => setErasing(true)}>Delete this person's data</button>}
           </section>
         </aside>

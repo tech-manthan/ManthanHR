@@ -1,0 +1,1 @@
+{"default":{"identifier":"default","description":"What the ManthanHR window may do: open its own dialogs and links, nothing else.","local":true,"windows":["main"],"permissions":["core:default","dialog:allow-save"]}}

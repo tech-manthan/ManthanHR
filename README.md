@@ -128,6 +128,19 @@ E2E_URL=http://127.0.0.1:8080 npm run test:e2e   # renders every screen against 
 Set `HR_WEB_DIR=web/dist` (or `web_dir` in `server.toml`) and the server
 serves the app itself. The Docker image does this for you.
 
+## The desktop app
+
+`desktop/` wraps the same web app in a native window with Tauri 2, for
+Windows, macOS and Linux. It asks for your server address on first start.
+See `desktop/README.md` to build installers with `cargo tauri build`.
+
+## The mobile app
+
+`mobile/` is the Flutter app for Android and iPhone: home, candidates,
+pipeline, schedule and joining a video interview, with a consent question
+before any recorded call. See `mobile/README.md` for the one-time
+`flutter create .` step and the camera and microphone permissions.
+
 ## Run it with Docker
 
 ```
@@ -216,6 +229,8 @@ crates/hr_server   the API server and background worker
 config/            feature flag and plan defaults
 agent/             the AI interview agent (Python)
 web/               the web app (React), also used inside the desktop app
+desktop/           the desktop app (Tauri 2)
+mobile/            the phone app (Flutter)
 design/            the clickable prototype, FigCraft file and logos
 docs/integrations/ how to connect Google Forms, Microsoft Forms and others
 docs/prototype/    the earlier single-user version, kept for reference
