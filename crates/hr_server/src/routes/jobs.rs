@@ -164,10 +164,12 @@ pub async fn patch(State(st): State<AppState>, me: CurrentUser, Path(id): Path<U
 
 pub async fn delete(State(st): State<AppState>, me: CurrentUser, Path(id): Path<Uuid>) -> ApiResult<Json<Value>> {
     me.require(Role::Admin)?;
+    let recs = crate::routes::recordings::ids_for_job(&st, me.org_id, id).await?;
     let r = sqlx::query("DELETE FROM jobs WHERE id=$1 AND org_id=$2").bind(id).bind(me.org_id).execute(&st.pool).await?;
     if r.rows_affected() == 0 {
         return Err(ApiError::not_found("Job"));
     }
+    crate::routes::recordings::delete_files(&st, me.org_id, &recs).await;
     audit::log(&st.pool, me.org_id, Some(me.id), "job.deleted", "job", Some(id.to_string()), json!({})).await?;
     Ok(Json(json!({ "deleted": true })))
 }

@@ -17,10 +17,22 @@ Usage:
 
 Settings come from server.toml (or --config <file>) and environment variables:
   DATABASE_URL, HR_BIND, HR_DATA_DIR, HR_WEB_DIR, HR_DEFAULTS_FILE, HR_SECRET_KEY,
-  HR_CORS_ORIGINS, HR_PUBLIC_URL, HR_EMBEDDED_WORKER, HR_OPEN_SIGNUP";
+  HR_CORS_ORIGINS, HR_PUBLIC_URL, HR_EMBEDDED_WORKER, HR_OPEN_SIGNUP,
+  HR_STORAGE (local or s3), HR_S3_ENDPOINT, HR_S3_PUBLIC_ENDPOINT, HR_S3_REGION,
+  HR_S3_BUCKET, HR_S3_ACCESS_KEY, HR_S3_SECRET_KEY, HR_S3_PATH_STYLE,
+  HR_PARSE_MEMORY_MB, HR_PARSE_SECONDS";
 
-#[tokio::main]
-async fn main() -> Result<()> {
+fn main() -> Result<()> {
+    // The file reader runs as a child of this program, before any threads
+    // start, so its memory limit covers only the reader.
+    let raw: Vec<String> = std::env::args().collect();
+    if raw.get(1).map(String::as_str) == Some("read-file") {
+        std::process::exit(hr_server::sandbox::child_main(raw.get(2).map(String::as_str).unwrap_or("")));
+    }
+    tokio::runtime::Builder::new_multi_thread().enable_all().build()?.block_on(async_main())
+}
+
+async fn async_main() -> Result<()> {
     tracing_subscriber::fmt().with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info,tower_http=info,sqlx=warn"))).init();
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let mut config = None;
@@ -40,7 +52,10 @@ async fn main() -> Result<()> {
         println!("{}", hex::encode(k));
         return Ok(());
     }
-    let settings = Settings::load(config.as_deref())?;
+    let mut settings = Settings::load(config.as_deref())?;
+    if matches!(cmd, "serve" | "worker") && std::env::var("HR_PARSE_IN_PROCESS").ok().as_deref() != Some("true") {
+        settings.parse_program = std::env::current_exe().ok();
+    }
     let st = build_state(settings).await?;
     match cmd {
         "migrate" => {

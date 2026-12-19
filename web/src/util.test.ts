@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { initials, safeHref, serverAddressProblem, scoreClass, sourceLabel, splitList, toLocalInput } from './util';
+import { fmt, initials, safeHref, serverAddressProblem, scoreClass, sourceLabel, splitList, toLocalInput } from './util';
 import { qs } from './api';
 
 describe('util', () => {
@@ -42,5 +42,13 @@ describe('serverAddressProblem', () => {
   it('needs https except on this computer or a private network', () => {
     for (const ok of ['https://hire.example.com', 'http://localhost:8080', 'http://192.168.1.5:8080', 'http://10.0.0.2', 'http://hr.local']) expect(serverAddressProblem(ok)).toBeNull();
     for (const bad of ['http://hire.example.com', 'http://8.8.8.8', 'http://172.32.0.1', 'ftp://x.com', 'javascript:alert(1)', 'https://user:pw@hire.example.com', 'nonsense']) expect(serverAddressProblem(bad)).not.toBeNull();
+  });
+});
+
+describe('fmt.duration', () => {
+  it('shows minutes and seconds, and hours when there are any', () => {
+    expect(fmt.duration(0)).toBe('0:00');
+    expect(fmt.duration(75.4)).toBe('1:15');
+    expect(fmt.duration(3723)).toBe('1:02:03');
   });
 });

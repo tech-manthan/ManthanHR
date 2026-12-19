@@ -53,6 +53,49 @@ pub struct Settings {
     /// Shared secret the AI agent worker uses to fetch its instructions and
     /// hand back notes. Leave empty to keep the agent endpoints off.
     pub agent_secret: String,
+    /// Where files are kept: "local" (this server's disk, the default) or
+    /// "s3" (Amazon S3, Cloudflare R2, Google Cloud Storage or MinIO).
+    pub storage: String,
+    /// The storage address this server uses, such as http://minio:9000 or
+    /// https://<account>.r2.cloudflarestorage.com.
+    pub s3_endpoint: String,
+    /// The storage address browsers and apps use for uploads, if different
+    /// (for example http://localhost:9000 when the server says minio:9000).
+    pub s3_public_endpoint: String,
+    pub s3_region: String,
+    pub s3_bucket: String,
+    pub s3_access_key: String,
+    pub s3_secret_key: String,
+    /// bucket in the path (MinIO and most self-hosted) instead of the host name.
+    pub s3_path_style: bool,
+    /// Each file is read in a separate process that may use at most this
+    /// much memory and this many seconds, so a bad file can't take the
+    /// server down.
+    pub parse_memory_mb: u64,
+    pub parse_seconds: u64,
+    /// The program that reads files in its own process (this server itself,
+    /// set at start). None reads in this process, as the tests do.
+    #[serde(skip)]
+    pub parse_program: Option<PathBuf>,
+    /// Interview recordings are turned into adaptive streams with ffmpeg.
+    pub ffmpeg: String,
+    pub ffprobe: String,
+    /// Each ffmpeg run may use at most this much memory and this many
+    /// seconds (one run encodes one minute of one quality).
+    pub transcode_memory_mb: u64,
+    pub transcode_seconds: u64,
+    /// How many ffmpeg runs at once. 0 means one per CPU.
+    pub transcode_parallel: usize,
+    /// Longest recording accepted, in minutes.
+    pub max_recording_minutes: u64,
+    /// With local storage: the folder inside the LiveKit Egress container
+    /// that is the same disk as this server's `data_dir/files` (a shared
+    /// volume). Egress writes recordings there. Not needed with S3 storage:
+    /// Egress uploads straight to the bucket.
+    pub livekit_egress_dir: String,
+    /// Address that playback links start with, for example a CDN in front of
+    /// this server (https://media.example.com). Empty means the server itself.
+    pub media_base_url: String,
 }
 
 impl Default for Settings {
@@ -76,6 +119,25 @@ impl Default for Settings {
             livekit_api_key: String::new(),
             livekit_api_secret: String::new(),
             agent_secret: String::new(),
+            storage: "local".into(),
+            s3_endpoint: String::new(),
+            s3_public_endpoint: String::new(),
+            s3_region: "us-east-1".into(),
+            s3_bucket: String::new(),
+            s3_access_key: String::new(),
+            s3_secret_key: String::new(),
+            s3_path_style: true,
+            parse_memory_mb: 1024,
+            parse_seconds: 45,
+            parse_program: None,
+            ffmpeg: "ffmpeg".into(),
+            ffprobe: "ffprobe".into(),
+            transcode_memory_mb: 2048,
+            transcode_seconds: 600,
+            transcode_parallel: 0,
+            max_recording_minutes: 240,
+            livekit_egress_dir: String::new(),
+            media_base_url: String::new(),
         }
     }
 }
@@ -109,6 +171,24 @@ impl Settings {
         if let Some(v) = env("LIVEKIT_API_SECRET") { s.livekit_api_secret = v; }
         if let Some(v) = env("HR_TRUST_PROXY_HEADERS") { s.trust_proxy_headers = v == "true" || v == "1"; }
         if let Some(v) = env("HR_ALLOW_PRIVATE_NETWORK") { s.allow_private_network = v == "true" || v == "1"; }
+        if let Some(v) = env("HR_STORAGE") { s.storage = v; }
+        if let Some(v) = env("HR_S3_ENDPOINT") { s.s3_endpoint = v; }
+        if let Some(v) = env("HR_S3_PUBLIC_ENDPOINT") { s.s3_public_endpoint = v; }
+        if let Some(v) = env("HR_S3_REGION") { s.s3_region = v; }
+        if let Some(v) = env("HR_S3_BUCKET") { s.s3_bucket = v; }
+        if let Some(v) = env("HR_S3_ACCESS_KEY") { s.s3_access_key = v; }
+        if let Some(v) = env("HR_S3_SECRET_KEY") { s.s3_secret_key = v; }
+        if let Some(v) = env("HR_S3_PATH_STYLE") { s.s3_path_style = v == "true" || v == "1"; }
+        if let Some(v) = env("HR_PARSE_MEMORY_MB").and_then(|v| v.parse().ok()) { s.parse_memory_mb = v; }
+        if let Some(v) = env("HR_PARSE_SECONDS").and_then(|v| v.parse().ok()) { s.parse_seconds = v; }
+        if let Some(v) = env("HR_FFMPEG") { s.ffmpeg = v; }
+        if let Some(v) = env("HR_FFPROBE") { s.ffprobe = v; }
+        if let Some(v) = env("HR_TRANSCODE_MEMORY_MB").and_then(|v| v.parse().ok()) { s.transcode_memory_mb = v; }
+        if let Some(v) = env("HR_TRANSCODE_SECONDS").and_then(|v| v.parse().ok()) { s.transcode_seconds = v; }
+        if let Some(v) = env("HR_TRANSCODE_PARALLEL").and_then(|v| v.parse().ok()) { s.transcode_parallel = v; }
+        if let Some(v) = env("HR_MAX_RECORDING_MINUTES").and_then(|v| v.parse().ok()) { s.max_recording_minutes = v; }
+        if let Some(v) = env("HR_LIVEKIT_EGRESS_DIR") { s.livekit_egress_dir = v; }
+        if let Some(v) = env("HR_MEDIA_BASE_URL") { s.media_base_url = v; }
         Ok(s)
     }
 

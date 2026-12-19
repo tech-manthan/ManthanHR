@@ -13,6 +13,9 @@ pub mod livekit;
 pub mod llm;
 pub mod net;
 pub mod routes;
+pub mod media;
+pub mod s3;
+pub mod sandbox;
 pub mod rows;
 pub mod state;
 pub mod storage;
@@ -36,6 +39,28 @@ pub const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' '
 media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https: wss:; frame-ancestors 'none'; base-uri 'self'; \
 form-action 'self'; object-src 'none'";
 
+/// The content rules for this server. Plain-http storage or a plain-http
+/// media address (a MinIO on the same machine, say) is added so players can
+/// fetch recording pieces from it; https addresses are already allowed.
+pub fn csp_for(s: &Settings) -> String {
+    let mut sources: Vec<&str> = vec![&s.media_base_url];
+    if s.storage == "s3" {
+        sources.push(if s.s3_public_endpoint.is_empty() { &s.s3_endpoint } else { &s.s3_public_endpoint });
+    }
+    let mut extra = String::new();
+    for u in sources {
+        if let Some(rest) = u.strip_prefix("http://") {
+            let host = rest.split('/').next().unwrap_or("");
+            if !host.is_empty() && host.chars().all(|c| c.is_ascii_alphanumeric() || ".-:[]".contains(c)) {
+                extra.push_str(&format!(" http://{host}"));
+            }
+        }
+    }
+    if extra.is_empty() { return CSP.to_string(); }
+    CSP.replace("connect-src 'self' https: wss:", &format!("connect-src 'self' https: wss:{extra}"))
+        .replace("media-src 'self' blob:", &format!("media-src 'self' blob:{extra}"))
+}
+
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 
 pub async fn build_state(settings: Settings) -> Result<AppState> {
@@ -45,7 +70,12 @@ pub async fn build_state(settings: Settings) -> Result<AppState> {
         .await
         .with_context(|| "connecting to the database (check DATABASE_URL)")?;
     let flags = flags::FlagDefaults::load(&settings.defaults_file)?;
-    let storage = storage::Storage::new(&settings.data_dir)?;
+    let storage = storage::Storage::from_settings(&settings)?;
+    if let storage::Storage::S3(s3) = &storage {
+        if let Err(e) = s3.ensure_bucket().await {
+            tracing::warn!(error = %e, "could not check or make the storage bucket");
+        }
+    }
     let secret_key = settings.secret_key_bytes()?;
     let settings_allow_private = settings.allow_private_network;
     Ok(AppState {
@@ -95,7 +125,8 @@ pub fn app(st: AppState) -> Router {
         .layer(set(header::X_FRAME_OPTIONS, "DENY"))
         // Invite links carry a secret in the address, so never send it on.
         .layer(set(header::REFERRER_POLICY, "no-referrer"))
-        .layer(set(header::CONTENT_SECURITY_POLICY, CSP))
+        .layer(SetResponseHeaderLayer::if_not_present(header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_str(&csp_for(&st.settings)).unwrap_or(HeaderValue::from_static(CSP))))
         .layer(set(header::HeaderName::from_static("permissions-policy"), "camera=(self), microphone=(self), geolocation=()"))
         .layer(set(header::HeaderName::from_static("cross-origin-opener-policy"), "same-origin"));
     if hsts {

@@ -11,6 +11,8 @@ pub mod jobs;
 pub mod org;
 pub mod outreach;
 pub mod public;
+pub mod recordings;
+pub mod uploads;
 
 use crate::state::AppState;
 use axum::extract::DefaultBodyLimit;
@@ -31,6 +33,10 @@ pub fn api() -> Router<AppState> {
         .route("/bootstrap", get(auth::bootstrap))
         .route("/org", get(org::get_org).patch(org::patch_org))
         .route("/org/webhook-secret", get(org::webhook_secret))
+        .route("/uploads", get(uploads::list).post(uploads::create))
+        .route("/uploads/{id}", get(uploads::get).delete(uploads::cancel))
+        .route("/uploads/{id}/links", post(uploads::links))
+        .route("/uploads/{id}/complete", post(uploads::complete))
         .route("/users", get(org::list_users).post(org::create_user))
         .route("/users/{id}", patch(org::patch_user))
         .route("/audit", get(org::audit_log))
@@ -68,6 +74,14 @@ pub fn api() -> Router<AppState> {
         .route("/interviews/{id}/scorecards", get(interviews::scorecards))
         .route("/scorecard-templates", get(interviews::list_scorecard_templates).post(interviews::create_scorecard_template))
         .route("/interviews/{id}/notes", get(ai::interview_notes))
+        .route("/interviews/{id}/recordings", get(recordings::list))
+        .route("/interviews/{id}/recording/start", post(recordings::start))
+        .route("/interviews/{id}/recording/stop", post(recordings::stop))
+        .route("/recordings/{id}", axum::routing::delete(recordings::delete))
+        .route("/recordings/{id}/play", get(recordings::play))
+        // Playback pieces. The signed link in the address is the permission.
+        .route("/media/{token}/{*path}", get(recordings::media))
+        .route("/public/livekit/webhook", post(recordings::webhook))
         .route("/ai/providers", get(ai::list_providers).post(ai::create_provider))
         .route("/ai/providers/{id}", put(ai::update_provider).delete(ai::delete_provider))
         .route("/ai/providers/{id}/test", post(ai::test_provider))
@@ -84,9 +98,14 @@ pub fn api() -> Router<AppState> {
         .layer(DefaultBodyLimit::max(SMALL_BODY))
         // Routes that take resumes get room for them; each file is still
         // checked against the company's limits.max_upload_mb.
+        // Small batches in one request. Bigger files go up in pieces through
+        // /uploads, so no request ever carries more than about 50 MB.
         .merge(Router::new()
             .route("/jobs/{id}/upload", post(intake::upload))
-            .layer(DefaultBodyLimit::max(310 * 1024 * 1024)))
+            .layer(DefaultBodyLimit::max(52 * 1024 * 1024)))
+        // One piece of a large upload (local disk). The handler streams it to
+        // disk and refuses anything past the piece's exact size.
+        .route("/uploads/{id}/parts/{n}", put(uploads::put_part))
         .merge(Router::new()
             .route("/jobs/{id}/import", post(intake::import_table))
             .route("/public/intake", post(hooks::submit))

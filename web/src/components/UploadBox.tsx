@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { api } from '../api';
+import { uploadInPieces, needsPieces } from '../bigUpload';
 import { ErrorNote, Icon } from './ui';
 
 interface Report { added: number; merged: number; skipped: number; failed: number; items: { item: string; outcome: string; message: string }[] }
@@ -16,16 +17,36 @@ export default function UploadBox({ jobId, onDone }: { jobId: string; onDone?: (
     if (!files.length) return;
     setErr(null); setReport(null);
     const sheets = files.filter((f) => /\.(csv|xlsx|xls)$/i.test(f.name));
-    const resumes = files.filter((f) => !sheets.includes(f));
+    const big = files.filter((f) => !sheets.includes(f) && needsPieces(f));
+    const resumes = files.filter((f) => !sheets.includes(f) && !big.includes(f));
     const total: Report = { added: 0, merged: 0, skipped: 0, failed: 0, items: [] };
     try {
-      // Send resumes in small batches so a big folder doesn't time out.
-      for (let i = 0; i < resumes.length; i += 20) {
-        setBusy(`Reading ${Math.min(i + 20, resumes.length)} of ${resumes.length}…`);
+      // Send resumes in small batches (at most 20 files or 40 MB) so a big folder doesn't time out.
+      const batches: File[][] = [];
+      for (const f of resumes) {
+        const last = batches[batches.length - 1];
+        if (last && last.length < 20 && last.reduce((n, x) => n + x.size, 0) + f.size <= 40 * 1024 * 1024) last.push(f);
+        else batches.push([f]);
+      }
+      let done = 0;
+      for (const batch of batches) {
+        done += batch.length;
+        setBusy(`Reading ${done} of ${resumes.length}…`);
         const fd = new FormData();
-        resumes.slice(i, i + 20).forEach((f) => fd.append('files', f, f.name));
+        batch.forEach((f) => fd.append('files', f, f.name));
         const r = await api.post<Report>(`/jobs/${jobId}/upload`, fd);
         total.added += r.added; total.merged += r.merged; total.skipped += r.skipped; total.failed += r.failed; total.items.push(...r.items);
+      }
+      // ZIPs and big files go up in pieces and are read in the background.
+      for (const f of big) {
+        const s = await uploadInPieces(jobId, f, {
+          onProgress: (p) => setBusy(p.stage === 'sending'
+            ? `Sending ${f.name}: ${Math.floor((p.sent / p.total) * 100)}%`
+            : `Reading ${f.name}…`),
+        });
+        const r = s.report || {};
+        total.added += r.added || 0; total.merged += r.merged || 0; total.skipped += r.skipped || 0; total.failed += r.failed || 0;
+        if (Array.isArray(r.items)) total.items.push(...r.items);
       }
       for (const s of sheets) {
         setBusy(`Importing ${s.name}…`);

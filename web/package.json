@@ -11,6 +11,7 @@
     "test:e2e": "vitest run src/e2e.test.tsx"
   },
   "dependencies": {
+    "hls.js": "^1.7.5",
     "livekit-client": "^2.26.3",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

@@ -4,6 +4,7 @@ import '../api.dart';
 import '../session.dart';
 import '../util.dart';
 import 'join.dart';
+import 'recordings.dart';
 
 const modeLabel = {'video': 'Video call', 'phone': 'Phone', 'in_person': 'In person'};
 
@@ -121,6 +122,12 @@ class _InterviewCard extends StatelessWidget {
           Text('${i['title']}', style: const TextStyle(fontWeight: FontWeight.w600)),
           Text([modeLabel[i['mode']] ?? '${i['mode']}', if (i['agent_profile_id'] != null) 'AI notes', if (i['status'] != 'scheduled') '${i['status']}'].join(' · '), style: const TextStyle(color: muted, fontSize: 13)),
           if (!video && '${i['location'] ?? ''}'.isNotEmpty) Text('${i['location']}', style: const TextStyle(fontSize: 13)),
+          if (i['record'] == true)
+            TextButton.icon(
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RecordingsScreen(interviewId: '${i['id']}', title: '${i['title']}'))),
+              icon: const Icon(Icons.play_circle_outline),
+              label: const Text('Recordings'),
+            ),
           if (video) ...[
             const SizedBox(height: 8),
             FilledButton.icon(

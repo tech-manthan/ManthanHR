@@ -78,7 +78,19 @@ description = "Address that receives event webhooks"
 kind = "config"
 default = 20
 admin_editable = false
-description = "Largest single upload, in MB"
+description = "Largest single resume file, in MB"
+
+[flags."limits.max_bulk_upload_mb"]
+kind = "config"
+default = 2048
+admin_editable = false
+description = "Largest ZIP of resumes sent in pieces, in MB"
+
+[flags."limits.max_recording_mb"]
+kind = "config"
+default = 4096
+admin_editable = false
+description = "Largest interview recording that can be uploaded, in MB"
 
 [flags."limits.max_jobs"]
 kind = "config"

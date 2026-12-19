@@ -14,7 +14,7 @@
       { "title": "ManthanHR", "width": 1360, "height": 860, "minWidth": 960, "minHeight": 640, "resizable": true }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; media-src 'self' blob: mediastream:; connect-src 'self' ipc: http://ipc.localhost https: http: wss: ws:; frame-src 'none'; object-src 'none'"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; media-src 'self' blob: mediastream: https: http:; connect-src 'self' ipc: http://ipc.localhost https: http: wss: ws:; frame-src 'none'; object-src 'none'"
     }
   },
   "bundle": {

@@ -59,7 +59,7 @@ pub struct InterviewRow {
     pub status: String,
     pub created_at: DateTime<Utc>,
 }
-const IV_COLS: &str = "id, application_id, title, starts_at, duration_min, mode, location, room_name, record, transcribe, agent_profile_id, scorecard_template, status, created_at";
+pub(crate) const IV_COLS: &str = "id, application_id, title, starts_at, duration_min, mode, location, room_name, record, transcribe, agent_profile_id, scorecard_template, status, created_at";
 
 #[derive(Serialize, sqlx::FromRow)]
 pub struct ParticipantRow {
@@ -72,7 +72,7 @@ pub struct ParticipantRow {
     pub consent_at: Option<DateTime<Utc>>,
     pub joined_at: Option<DateTime<Utc>>,
 }
-const P_COLS: &str = "id, role, user_id, name, email, consent, consent_at, joined_at";
+pub(crate) const P_COLS: &str = "id, role, user_id, name, email, consent, consent_at, joined_at";
 
 #[derive(Deserialize)]
 pub struct NewInterview {
@@ -204,7 +204,7 @@ pub async fn list(State(st): State<AppState>, me: CurrentUser, Query(q): Query<L
     )).bind(me.org_id).bind(from).bind(to).bind(q.application_id).bind(only_mine).bind(me.id).fetch_all(&st.pool).await?))
 }
 
-async fn load(st: &AppState, me: &CurrentUser, id: Uuid) -> ApiResult<InterviewRow> {
+pub(crate) async fn load(st: &AppState, me: &CurrentUser, id: Uuid) -> ApiResult<InterviewRow> {
     let iv: InterviewRow = sqlx::query_as(&format!("SELECT {IV_COLS} FROM interviews WHERE id=$1 AND org_id=$2")).bind(id).bind(me.org_id).fetch_one(&st.pool).await?;
     if me.role < Role::Recruiter {
         let part: Option<(Uuid,)> = sqlx::query_as("SELECT id FROM interview_participants WHERE interview_id=$1 AND user_id=$2").bind(id).bind(me.id).fetch_optional(&st.pool).await?;
@@ -213,7 +213,7 @@ async fn load(st: &AppState, me: &CurrentUser, id: Uuid) -> ApiResult<InterviewR
     Ok(iv)
 }
 
-fn recording_allowed(iv: &InterviewRow, parts: &[ParticipantRow]) -> bool {
+pub(crate) fn recording_allowed(iv: &InterviewRow, parts: &[ParticipantRow]) -> bool {
     (iv.record || iv.transcribe) && !parts.is_empty() && parts.iter().all(|p| p.consent == Some(true))
 }
 
@@ -365,6 +365,10 @@ pub async fn public_consent(State(st): State<AppState>, Path(token): Path<String
     sqlx::query("UPDATE interview_participants SET consent=$2, consent_at=now(), consent_text=$3 WHERE id=$1").bind(inv.pid).bind(b.agree).bind(&text).execute(&st.pool).await?;
     audit::log(&st.pool, inv.org_id, None, if b.agree { "interview.consent_given" } else { "interview.consent_refused" }, "interview", Some(inv.iv.id.to_string()),
         json!({ "participant_id": inv.pid, "role": inv.role })).await?;
+    if !b.agree {
+        // Someone said no: a recording that is running stops now.
+        crate::routes::recordings::stop_for_interview(&st, inv.org_id, inv.iv.id).await;
+    }
     Ok(Json(json!({ "consent": b.agree })))
 }
 
@@ -424,6 +428,9 @@ pub async fn my_consent(State(st): State<AppState>, me: CurrentUser, Path(id): P
     let (text, _) = consent_wording(&st, &inv).await?;
     sqlx::query("UPDATE interview_participants SET consent=$2, consent_at=now(), consent_text=$3 WHERE id=$1").bind(pid).bind(b.agree).bind(&text).execute(&st.pool).await?;
     audit::log(&st.pool, me.org_id, Some(me.id), if b.agree { "interview.consent_given" } else { "interview.consent_refused" }, "interview", Some(id.to_string()), json!({ "participant_id": pid })).await?;
+    if !b.agree {
+        crate::routes::recordings::stop_for_interview(&st, me.org_id, id).await;
+    }
     Ok(Json(json!({ "consent": b.agree })))
 }
 

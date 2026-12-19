@@ -44,6 +44,7 @@ async fn start() -> Srv {
         livekit_api_key: "devkey".into(),
         livekit_api_secret: "devsecret-devsecret-devsecret-00".into(),
         agent_secret: "agent-secret-for-tests-0123456789".into(),
+        ..Default::default()
     };
     let st = build_state(settings).await.expect("state");
     MIGRATOR.run(&st.pool).await.expect("migrate");

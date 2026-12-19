@@ -44,6 +44,12 @@ pub async fn run(st: AppState) {
             if let Err(e) = schedule_inbox_checks(&st).await {
                 tracing::warn!(error = %e, "could not schedule inbox checks");
             }
+            if let Err(e) = crate::routes::uploads::clear_stale(&st).await {
+                tracing::warn!(error = %e, "could not clear unfinished uploads");
+            }
+            if let Err(e) = crate::routes::recordings::check_running(&st).await {
+                tracing::warn!(error = %e, "could not check running recordings");
+            }
             last_schedule = std::time::Instant::now();
         }
         match run_one(&st).await {
@@ -72,6 +78,14 @@ pub async fn run_one(st: &AppState) -> Result<bool> {
     let result = match kind.as_str() {
         "webhook" => deliver_webhook(st, &payload).await,
         "imap_poll" => poll_inbox(st, org_id, &payload).await,
+        "transcode_recording" => match payload["recording_id"].as_str().and_then(|v| v.parse().ok()) {
+            Some(id) => crate::routes::recordings::process(st, id).await,
+            None => Err(anyhow!("no recording id")),
+        },
+        "process_upload" => match payload["upload_id"].as_str().and_then(|v| v.parse().ok()) {
+            Some(id) => crate::routes::uploads::process(st, id).await,
+            None => Err(anyhow!("no upload id")),
+        },
         other => Err(anyhow!("unknown job kind {other}")),
     };
     match result {

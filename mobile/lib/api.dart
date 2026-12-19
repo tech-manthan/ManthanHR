@@ -26,7 +26,15 @@ class Api {
   static const _serverKey = 'manthanhr.server';
   static const _tokenKey = 'manthanhr.token';
   final _secure = const FlutterSecureStorage();
-  final http.Client _http = http.Client();
+  /// The HTTP client, swappable in tests.
+  http.Client client = http.Client();
+
+  /// For tests and the piece uploader.
+  String? get token => _token;
+  void useForTests({required String server, required String token}) {
+    this.server = server;
+    _token = token;
+  }
 
   String? server;
   String? _token;
@@ -51,7 +59,7 @@ class Api {
     }
     try {
       final check = http.Request('GET', Uri.parse('$url/api/v1/health'))..followRedirects = false;
-      final r = await _http.send(check).timeout(const Duration(seconds: 10));
+      final r = await client.send(check).timeout(const Duration(seconds: 10));
       if (r.statusCode != 200) throw ApiError(r.statusCode, 'not_manthanhr', 'No ManthanHR server answered at that address.');
     } on ApiError {
       rethrow;
@@ -85,7 +93,7 @@ class Api {
     }
     http.Response res;
     try {
-      res = await http.Response.fromStream(await _http.send(req).timeout(const Duration(seconds: 30)));
+      res = await http.Response.fromStream(await client.send(req).timeout(const Duration(seconds: 30)));
     } catch (_) {
       throw ApiError(0, 'network', "Can't reach the ManthanHR server. Check your connection.");
     }

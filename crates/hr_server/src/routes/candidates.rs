@@ -3,7 +3,6 @@ use crate::auth::{CurrentUser, Role};
 use crate::error::{ApiError, ApiResult};
 use crate::rows::{CandidateRow, CANDIDATE_COLS};
 use crate::state::AppState;
-use axum::body::Body;
 use axum::extract::{Path, Query, State};
 use axum::http::header;
 use axum::response::Response;
@@ -94,14 +93,17 @@ pub async fn patch(State(st): State<AppState>, me: CurrentUser, Path(id): Path<U
 pub async fn erase(State(st): State<AppState>, me: CurrentUser, Path(id): Path<Uuid>) -> ApiResult<Json<Value>> {
     me.require(Role::Admin)?;
     let keys: Vec<(String,)> = sqlx::query_as("SELECT storage_key FROM candidate_files WHERE candidate_id=$1 AND org_id=$2").bind(id).bind(me.org_id).fetch_all(&st.pool).await?;
+    // Their interview recordings go too.
+    let recs = crate::routes::recordings::ids_for_candidate(&st, me.org_id, id).await?;
     let mut tx = st.pool.begin().await?;
     let r = sqlx::query("DELETE FROM candidates WHERE id=$1 AND org_id=$2").bind(id).bind(me.org_id).execute(&mut *tx).await?;
     if r.rows_affected() == 0 {
         return Err(ApiError::not_found("Candidate"));
     }
     sqlx::query("UPDATE intake_log SET candidate_id=NULL, item='(erased)' WHERE candidate_id=$1 AND org_id=$2").bind(id).bind(me.org_id).execute(&mut *tx).await?;
-    audit::log(&mut *tx, me.org_id, Some(me.id), "candidate.erased", "candidate", Some(id.to_string()), json!({ "files": keys.len() })).await?;
+    audit::log(&mut *tx, me.org_id, Some(me.id), "candidate.erased", "candidate", Some(id.to_string()), json!({ "files": keys.len(), "recordings": recs.len() })).await?;
     tx.commit().await?;
+    crate::routes::recordings::delete_files(&st, me.org_id, &recs).await;
     for (k,) in keys {
         st.storage.delete(me.org_id, &k).await?;
     }
@@ -126,12 +128,13 @@ pub async fn download_file(State(st): State<AppState>, me: CurrentUser, Path((id
     let (name, ct, key): (String, String, String) = sqlx::query_as(
         "SELECT filename, content_type, storage_key FROM candidate_files WHERE id=$1 AND candidate_id=$2 AND org_id=$3",
     ).bind(fid).bind(id).bind(me.org_id).fetch_one(&st.pool).await?;
-    let bytes = st.storage.get(me.org_id, &key).await?;
+    // Sent on piece by piece, never held whole in memory.
+    let body = st.storage.stream(me.org_id, &key).await?;
     let safe: String = name.chars().filter(|c| c.is_ascii_alphanumeric() || "._- ".contains(*c)).collect();
     Ok(Response::builder()
         .header(header::CONTENT_TYPE, safe_content_type(&ct))
         .header(header::CONTENT_DISPOSITION, format!("attachment; filename=\"{safe}\""))
-        .body(Body::from(bytes))
+        .body(body)
         .unwrap())
 }
 

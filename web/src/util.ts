@@ -25,6 +25,13 @@ export const fmt = {
     const d = Math.round(h / 24);
     return d < 14 ? `${d}d ago` : dtf.format(new Date(s));
   },
+  /** 754 seconds → "12:34"; an hour or more → "1:02:03". */
+  duration: (secs: number) => {
+    const t = Math.max(0, Math.round(secs));
+    const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = t % 60;
+    const p = (n: number) => String(n).padStart(2, '0');
+    return h ? `${h}:${p(m)}:${p(x)}` : `${m}:${p(x)}`;
+  },
   size: (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`),
 };
 

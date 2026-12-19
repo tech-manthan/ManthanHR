@@ -33,6 +33,20 @@ services:
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
       HR_AGENT_SECRET: ${HR_AGENT_SECRET:-}
+      # Files on this server's disk (local) or in S3-style storage (s3).
+      # With the "s3" profile below, keep the defaults.
+      HR_STORAGE: ${HR_STORAGE:-local}
+      HR_S3_ENDPOINT: ${HR_S3_ENDPOINT:-http://storage:8333}
+      HR_S3_PUBLIC_ENDPOINT: ${HR_S3_PUBLIC_ENDPOINT:-http://localhost:8333}
+      HR_S3_BUCKET: ${HR_S3_BUCKET:-manthanhr}
+      HR_S3_REGION: ${HR_S3_REGION:-us-east-1}
+      HR_S3_ACCESS_KEY: ${HR_S3_ACCESS_KEY:-}
+      HR_S3_SECRET_KEY: ${HR_S3_SECRET_KEY:-}
+      HR_S3_PATH_STYLE: ${HR_S3_PATH_STYLE:-true}
+      # With local storage and LiveKit Egress: Egress's folder that is this
+      # server's files folder (see the README).
+      HR_LIVEKIT_EGRESS_DIR: ${HR_LIVEKIT_EGRESS_DIR:-}
+      HR_MEDIA_BASE_URL: ${HR_MEDIA_BASE_URL:-}
     ports:
       - "8080:8080"
     volumes:
@@ -53,6 +67,30 @@ services:
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
 
+  # S3-style object storage on this machine (SeaweedFS, free and open
+  # source). Start it with:  docker compose --profile s3 up -d
+  # and set HR_STORAGE=s3 plus HR_S3_ACCESS_KEY / HR_S3_SECRET_KEY in .env.
+  # The server makes the bucket on first start. MinIO works the same way if
+  # you already run it: point HR_S3_ENDPOINT at it and leave this one off.
+  storage:
+    image: chrislusf/seaweedfs:4.58
+    profiles: ["s3"]
+    restart: unless-stopped
+    environment:
+      HR_S3_ACCESS_KEY: ${HR_S3_ACCESS_KEY:-}
+      HR_S3_SECRET_KEY: ${HR_S3_SECRET_KEY:-}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        test -n "$$HR_S3_ACCESS_KEY" && test -n "$$HR_S3_SECRET_KEY" || { echo "set HR_S3_ACCESS_KEY and HR_S3_SECRET_KEY in .env"; exit 1; };
+        printf '{"identities":[{"name":"manthanhr","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","Write","List","Tagging"]}]}' "$$HR_S3_ACCESS_KEY" "$$HR_S3_SECRET_KEY" > /tmp/s3.json;
+        exec weed server -dir=/data -s3 -s3.port=8333 -s3.config=/tmp/s3.json
+    volumes:
+      - objects:/data
+    ports:
+      - "8333:8333"
+
 volumes:
   db:
   files:
+  objects:

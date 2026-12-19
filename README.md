@@ -100,11 +100,11 @@ built and how to run it.
   Gmail and Outlook with an app password.
 - Database row-level security. Company separation is enforced in the
   application code and covered by tests.
-- File storage on S3. Files are on the server's disk for now.
 - Smarter matching with embeddings. Scoring is by skills, experience and
   keywords for now.
-- Recording calls to a file (LiveKit Egress), and a test in a real LiveKit
-  call, which needs a LiveKit server.
+- A test of call recording with a real LiveKit Egress recorder. The code
+  for it is built and tested against LiveKit's documented API with stand-ins;
+  uploaded recordings are tested end to end.
 - Phase 3 work: job boards, WhatsApp sending through the Business API and
   the agency portal.
 
@@ -187,6 +187,20 @@ This was checked with Docker 29 on Linux: the database and server start, the
 web app loads, the server runs as a non-root user and the database isn't
 reachable from outside.
 
+To keep files in S3-style storage on the same machine instead of the
+server's disk, set `HR_STORAGE=s3`, `HR_S3_ACCESS_KEY` and `HR_S3_SECRET_KEY`
+in `.env` (make both up, for example with `openssl rand -hex 16` and
+`openssl rand -hex 32`), then:
+
+```
+docker compose --profile s3 up -d
+```
+
+That adds SeaweedFS, a free, open-source S3-compatible store. The server
+makes the bucket on its first start. MinIO works the same way; its images are
+no longer published on Docker Hub, so the compose file uses SeaweedFS, but if
+you already run MinIO, point `HR_S3_ENDPOINT` at it and leave the profile off.
+
 ## Run it for development
 
 You need Rust and Postgres 16.
@@ -233,15 +247,23 @@ The tests run the real server against the `hr_test` database. They cover:
   (`tests/security.rs`), plus requests sent at the same moment against
   plan limits and the owner rule, PDF and Excel bombs, and hostile form answers
 - 20,000 mangled PDF, Word and RTF files (`crates/hr_core/tests/fuzz_files.rs`)
+- big uploads in pieces: resuming, wrong-size pieces, other companies, and a
+  file reader that runs out of memory without taking the server down
+  (`tests/uploads.rs`)
+- recordings: encoding into streams, signed playback links, crafted video
+  files, withdrawn consent and LiveKit's webhook (`tests/recordings.rs`,
+  needs ffmpeg)
 
-Set `TEST_DATABASE_URL` to use another database.
+Set `TEST_DATABASE_URL` to use another database. To run the upload and
+recording tests against S3-style storage too, set `HR_TEST_S3_ENDPOINT`,
+`HR_TEST_S3_BUCKET`, `HR_TEST_S3_ACCESS_KEY` and `HR_TEST_S3_SECRET_KEY`.
 
 ## API
 
 Everything is under `/api/v1`. Send the login token as
 `Authorization: Bearer <token>`. The main groups are `auth`, `bootstrap`,
 `org`, `users`, `flags`, `jobs`, `applications`, `candidates`, `intake`,
-`audit`, `templates`, `interviews`, `scorecard-templates`, `ai`, `agent`,
+`audit`, `templates`, `interviews`, `recordings`, `media`, `uploads`, `scorecard-templates`, `ai`, `agent`,
 `public/careers`, `public/intake` and `public/interviews`. See `crates/hr_server/src/routes/mod.rs` for the full list.
 
 ## Video interviews (phase 2)
@@ -284,6 +306,143 @@ What ManthanHR does with LiveKit:
 
 This was checked with a real LiveKit server (1.14) and three people in a
 call: `scripts/live_call_test.py`.
+
+## Big files
+
+Big files never pass whole through the app server. This follows how large
+sites handle uploads:
+
+1. The app asks the server to start an upload (`POST /api/v1/uploads`). The
+   server checks the size, the file type and the company's limits, and makes
+   the storage key itself, under the company's own folder.
+2. The file goes up in 8 MB pieces, three at a time. With S3-style storage
+   each piece goes straight to the bucket with a link that lasts 15 minutes
+   and takes exactly that piece's size. With local storage the pieces go to
+   the server, which writes them to disk as they arrive.
+3. A dropped connection only resends the pieces that didn't arrive. Closing
+   the app and adding the same file again carries on where it stopped.
+4. When every piece is there, the server joins them and a background job
+   reads the file. Every resume is read in its own process with a memory and
+   time limit (`HR_PARSE_MEMORY_MB`, default 1024, and `HR_PARSE_SECONDS`,
+   default 45), so a file built to use all the memory only ends that process.
+   A ZIP is read one resume at a time, with the round 2 limits on entries and
+   unpacked size.
+
+The web app, the desktop app and the phone app all send big files and ZIPs
+this way. Small resumes still go up in one request. Unfinished uploads are
+cleared after 24 hours. The largest ZIP is set by the
+`limits.max_bulk_upload_mb` flag (2048 MB by default).
+
+### Where files are kept
+
+| Setting | Environment | Default | Meaning |
+|---|---|---|---|
+| `storage` | `HR_STORAGE` | `local` | `local` (the server's disk) or `s3` |
+| `s3_endpoint` | `HR_S3_ENDPOINT` | | the address the server uses |
+| `s3_public_endpoint` | `HR_S3_PUBLIC_ENDPOINT` | same | the address browsers and phones use, if different |
+| `s3_region` | `HR_S3_REGION` | `us-east-1` | |
+| `s3_bucket` | `HR_S3_BUCKET` | | |
+| `s3_access_key`, `s3_secret_key` | `HR_S3_ACCESS_KEY`, `HR_S3_SECRET_KEY` | | |
+| `s3_path_style` | `HR_S3_PATH_STYLE` | `true` | bucket in the path; use `false` for Amazon S3 |
+
+Examples:
+
+- **Amazon S3:** endpoint `https://s3.ap-south-1.amazonaws.com`, region
+  `ap-south-1`, path style `false`.
+- **Cloudflare R2:** endpoint `https://<account id>.r2.cloudflarestorage.com`,
+  region `auto`.
+- **Google Cloud Storage:** endpoint `https://storage.googleapis.com`, region
+  `auto`, with an HMAC key made under Cloud Storage → Settings →
+  Interoperability.
+- **MinIO or SeaweedFS:** endpoint `http://minio:9000` (or the compose
+  service), public endpoint the address people reach it at.
+
+Browsers send pieces and fetch recording pieces straight from the bucket, so
+the bucket needs a CORS rule for your app's address, for example:
+
+```json
+[{ "AllowedOrigins": ["https://hire.example.com", "tauri://localhost", "https://tauri.localhost"],
+   "AllowedMethods": ["PUT", "GET"], "AllowedHeaders": ["*"], "MaxAgeSeconds": 3600 }]
+```
+
+Uploads straight to the bucket were tested against SeaweedFS (with the
+server's own test suite and the compose file above). They weren't tested
+against Amazon S3, R2, Google Cloud Storage or MinIO themselves; the signing
+was checked against Amazon's published examples.
+
+## Interview recordings
+
+A recording is only taken when the interview was booked with recording on
+and **every participant has agreed**. If someone withdraws, a recording in
+progress stops. There are two ways in:
+
+- **Record the call** from the interview page. The server asks LiveKit Egress
+  to record the room to one MP4 file. Egress is a separate LiveKit service
+  that runs next to your LiveKit server (see LiveKit's Egress docs). With S3
+  storage, Egress uploads straight to your bucket. With local storage, give
+  Egress a folder that is the same disk as the server's `data/files` folder
+  (a shared volume) and set `HR_LIVEKIT_EGRESS_DIR` to that folder's path
+  inside the Egress container.
+- **Upload a recording** (MP4, MOV, WebM, MKV, M4A, MP3, WAV or Ogg, up to
+  the `limits.max_recording_mb` flag, 4096 MB by default), sent in pieces
+  like any big file.
+
+To hear when a recording ends, add ManthanHR to LiveKit's webhook settings.
+Without it the server checks with LiveKit every minute instead.
+
+```yaml
+webhook:
+  api_key: <your LIVEKIT_API_KEY>
+  urls:
+    - https://hire.example.com/api/v1/public/livekit/webhook
+```
+
+Then the background worker turns the recording into adaptive streams (HLS),
+the way video sites do: it cuts the file into one-minute pieces and encodes
+every piece into every quality at once, one ffmpeg run each. Qualities are
+360p, 720p and 1080p (never larger than the original) plus sound only. A
+75-second 720p test recording takes about 7 seconds on 4 CPU cores. The
+server needs `ffmpeg` installed (the Docker image has it).
+
+| Setting | Environment | Default | Meaning |
+|---|---|---|---|
+| `transcode_memory_mb` | `HR_TRANSCODE_MEMORY_MB` | 2048 | memory for each ffmpeg run |
+| `transcode_seconds` | `HR_TRANSCODE_SECONDS` | 600 | time for each ffmpeg run (one minute of one quality) |
+| `transcode_parallel` | `HR_TRANSCODE_PARALLEL` | 0 | ffmpeg runs at once; 0 means one per CPU |
+| `max_recording_minutes` | `HR_MAX_RECORDING_MINUTES` | 240 | longest recording |
+| `ffmpeg`, `ffprobe` | `HR_FFMPEG`, `HR_FFPROBE` | from PATH | |
+
+ffmpeg may only open ordinary video and audio files from local disk, with a
+short list of common codecs. A file built to make it read other files, such
+as a playlist or a concat list renamed to `.mp4`, is refused before anything
+is decoded.
+
+### Playback
+
+Press Play on the interview page (web and desktop) or under Recordings on
+the phone. The player switches quality as the connection changes. Safari and
+iPhones play the streams natively, other browsers use hls.js, and Android
+uses ExoPlayer.
+
+A playback link is made by the server for one recording of one company and
+lasts two hours. It is signed with the server's secret key, so it can't be
+changed to another recording or company, or made to last longer. Only people
+who may see the interview get a link: recruiters and admins of that company,
+and team members who were in the call. Each link handed out is written to
+the audit log. With S3 storage, the pieces are fetched straight from the
+bucket with ten-minute links.
+
+### Using a CDN
+
+There's no CDN by default, and none is needed for a self-hosted install. The
+streams are ready for one when you want it: put a CDN (for example
+Cloudflare or CloudFront) in front of the server's `/api/v1/media/` path and
+set `HR_MEDIA_BASE_URL` to the CDN's address. Pieces are sent with a cache
+time that ends when the link does, and every address carries its own link,
+so the CDN can cache pieces for a link's two hours and no longer. Don't let
+the CDN cache anything else under `/api/v1`. With S3 storage the pieces come
+from the bucket, so most storage services' own CDN option (R2's, or
+CloudFront in front of S3) is the simpler choice.
 
 ## Layout
 

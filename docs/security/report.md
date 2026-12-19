@@ -8,23 +8,25 @@ system was touched.
 
 ## Summary
 
-The review found 32 problems over three passes. All 32 are fixed, and each
+The review found 35 problems over four passes. All 35 are fixed, and each
 fix has a test. The known-but-unfixed risks are listed under "Accepted
 risks" and "Still accepted after round 2", with the reason. After the fixes,
-a live attack run of 31 tries against the local server was all blocked, and
+a live attack run of 41 tries against the local server was all blocked, and
 a real three-person video call passed 22 of 22 checks.
 
 | Severity | Found | Fixed |
 |---|---|---|
 | High | 7 | 7 |
-| Medium | 15 | 15 |
-| Low | 10 | 10 |
+| Medium | 16 | 16 |
+| Low | 12 | 12 |
 
 - **First pass (18 December 2026):** H1 to H5, M1 to M7, L1 to L3.
 - **Phone app, real video call and Docker (18 December 2026):** M8 to M10,
   L4 to L7.
 - **Round 2, an advanced attacker (19 December 2026):** R2-H1 to R2-H2,
   R2-M1 to R2-M5, R2-L1 to R2-L3. See "Round 2" below.
+- **Round 3, large files and recordings (19 December 2026):** R3-M1,
+  R3-L1 to R3-L2. See "Large files and recordings" below.
 
 ## How it was tested
 
@@ -361,6 +363,103 @@ could start a new line in the `.ics` file (for example a fake attendee).
   candidate (and push the real candidate out). HR can replace the link at
   any time, which removes the holder from the call.
 
+## Large files and recordings (round 3, 19 December 2026)
+
+This round covers the new paths: uploads in pieces (straight to S3-style
+storage or to the server), the separate process that reads each file, and
+interview recordings (LiveKit Egress, uploads, encoding with ffmpeg and
+signed playback links). It was run against local disk and against SeaweedFS
+as the S3-style store, on the review machine only.
+
+### What was tried
+
+**Uploads in pieces** (`tests/uploads.rs`):
+
+- another company reading, finishing, cancelling or asking for links to an
+  upload (all answer "not found")
+- a piece with no sign-in, a piece numbered 0, past the end or past 10,000
+- a viewer starting an upload
+- a piece bigger or smaller than promised; finishing with pieces missing
+  (refused, and the missing ones are named)
+- finishing twice (queued once); more than 20 unfinished uploads
+- `../` in file names, wrong file types, sizes over the plan's limit
+- a PDF built to unpack to 60 MB, read in a process held to 200 MB: the
+  process ends, the file is marked unreadable, and the server stays up
+
+**Recordings** (`tests/recordings.rs`, `scripts/attack_probe.py`):
+
+- recording or uploading before everyone agreed (refused); consent withdrawn
+  while an upload is under way (the upload is cancelled)
+- another company listing, playing, deleting or uploading to a recording
+- a viewer who wasn't in the call asking to play
+- a playback link with one letter changed, an expired link, a link signed
+  with another key, and a genuine link rewritten to another company
+- asking for the original file or other paths through the playback address
+  (`../source`, encoded slashes, a NUL byte, qualities that weren't made,
+  piece numbers that don't exist)
+- crafted files: an HLS playlist renamed `.mp4` pointing at a secret file,
+  an ffconcat list doing the same, random bytes, a broken WAV, a real video
+  in a rarely used codec (MJPEG), and a video wider than 4K. All are refused
+  and the secret file's text never shows in any message.
+- LiveKit's webhook unsigned, signed with the wrong secret, with an
+  `alg: none` token, and with a valid signature but a changed body (all
+  refused); the real webhook sent twice (encoded once)
+- erasing a candidate (their recordings' streams and original are deleted)
+
+### Medium
+
+**R3-M1. A file that is slow or greedy to read had no limit.** This was
+listed as an accepted risk before. A resume built to make the PDF or Word
+reader spin or use all the memory could slow or stop the server.
+*Fix:* every resume is read in a child copy of the server with its own
+memory limit, CPU limit and time limit, no write access to files and no
+way to start programs. A bad file ends only that child.
+*Test:* `each_file_is_read_in_its_own_process_with_a_memory_cap`.
+
+### Low
+
+**R3-L1. ffmpeg could reach every decoder it has.** Most of ffmpeg's past
+security bugs are in rarely used decoders.
+*Fix:* ffmpeg and ffprobe may only open MP4/MOV, Matroska/WebM, Ogg, WAV and
+MP3 files from local disk (`-format_whitelist`, `-protocol_whitelist file`)
+and only use common decoders (`-codec_whitelist`). Each run has a memory,
+CPU, file-size and time limit and an empty environment.
+*Test:* `crafted_recordings_are_refused_safely` (the MJPEG file).
+
+**R3-L2. Very large pictures.** A video with a huge picture size could use a
+lot of memory while being decoded.
+*Fix:* pictures wider or taller than 4096 are refused before encoding.
+*Test:* `crafted_recordings_are_refused_safely` (the 4400-wide file).
+
+### How the new paths are protected
+
+- **Storage keys** are always made by the server, start with the company's
+  id and are checked on every call, so a guessed key can't reach another
+  company's files.
+- **Links to upload a piece** last 15 minutes, are for one piece of one
+  upload, and the piece's exact size is part of the signature.
+- **Playback links** name one recording and one company and an expiry, and
+  are signed with a key made from the server's secret. Each request checks
+  the signature, the time, that the recording belongs to that company and
+  is ready, and that the path is a stream file the recording has. Changing
+  any part of the link breaks it. The address contains no file path a
+  person can choose.
+- **LiveKit's webhook** must carry a token signed with the LiveKit API
+  secret, issued for the API key, recent, and holding the SHA-256 of the
+  body.
+- **The playback link is in the address**, so it isn't written to the
+  server's logs at the default log level (checked: none in the test log).
+
+### Accepted risks for the new paths
+
+| Risk | Why it is left | What would fix it |
+|---|---|---|
+| Anyone with a playback link can play the recording until it runs out (two hours). | Players can't send a sign-in with every piece; this is how video sites do it. Each link handed out is in the audit log. | Shorter links, or links tied to one device. |
+| ffmpeg runs with limits but without a full sandbox (it can read files the server can read). | Only allowed formats, codecs and local files are opened, and the input is a copy in a temporary folder. | Run the worker (`hr-server worker`) in its own container, or add a seccomp or namespace sandbox. |
+| With S3 storage, LiveKit Egress is given the bucket's keys to upload the recording. | Egress is run by the same people who run the server. | A separate key that can only write to the recordings folder. |
+| When someone withdraws consent during a call, the part recorded before that is kept. | Everyone had agreed when it was recorded. HR can delete it. | Delete it automatically on withdrawal, if a company wants that. |
+| Pieces of a recording on local disk may be cached by a shared cache (a CDN) for the link's life. | Needed to make a CDN work; the cache time ends when the link does. | Don't put a CDN in front, or keep it private. |
+
 ## What was checked and found sound
 
 - **Company separation:** every query is filtered by company. Covered by
@@ -410,7 +509,6 @@ could start a new line in the `.ics` file (for example a fake attendee).
 | Interviewers and viewers can see all candidates in the company. | Matches how small HR teams work. | Per-job access. |
 | The AI agent connects to provider addresses without the server's private-network guard. | It runs on the host's own machine next to LiveKit, set up by the host. | The same guard in the agent. |
 | Limits (sign-in, apply) are kept in memory, so they reset when the server restarts and aren't shared between servers. | Fine for one server. | Keep them in Postgres. |
-| A PDF that is slow to read has no time limit. | Size limits keep it short; the worker handles one file at a time. | A timeout per file. |
 | `cargo audit`: `libsqlite3-sys` and `rsa` are listed in `Cargo.lock` through SQLx's optional parts but are not built into the server (`cargo tree` shows nothing). | Not compiled in. | Goes away when SQLx trims its lock file. |
 | `lexical-core` (marked unsound) comes in through the `imap` library. | `imap` 3 is still an early test version. | Move to `imap` 3 or `async-imap`. |
 | `chrono` and `ttf-parser` are marked unmaintained. | Warnings only, no known hole. | Watch for replacements. |
@@ -432,13 +530,25 @@ could start a new line in the `.ics` file (for example a fake attendee).
   and compose file was the same.
 - Windows and macOS builds of the desktop app.
 - Load and denial-of-service testing beyond the size and rate limits above.
+- Call recording with a real LiveKit Egress service. The server's calls to
+  Egress follow LiveKit's documented API and the webhook check was tested
+  with signed stand-ins, but no Egress service was run.
+- Uploads and playback against Amazon S3, Cloudflare R2, Google Cloud
+  Storage or MinIO themselves (SeaweedFS was used), and the bucket CORS
+  rule a browser needs. Browser uploads were tested from Node, not from a
+  real browser.
+- Playback in a real browser or phone. The streams were played end to end
+  by ffprobe, and the web player was checked in a test browser that can't
+  play video.
 - A test by an outside security firm. This review is not a substitute for
   one before selling to large companies.
 
 ## Running the checks yourself
 
 ```
-cargo test --workspace                     # includes tests/security.rs
+cargo test --workspace                     # includes tests/security.rs, uploads.rs, recordings.rs (needs ffmpeg)
+HR_TEST_S3_ENDPOINT=... HR_TEST_S3_BUCKET=... HR_TEST_S3_ACCESS_KEY=... HR_TEST_S3_SECRET_KEY=... \
+  cargo test -p hr_server --test uploads --test recordings   # the same against S3-style storage
 cargo audit
 cd web && npm audit
 cd agent && pip-audit -r requirements.txt && pytest

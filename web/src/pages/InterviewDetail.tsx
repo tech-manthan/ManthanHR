@@ -5,6 +5,7 @@ import { useBoot, useSession } from '../session';
 import { Avatar, CopyButton, ErrorNote, Loading, useAction, useLoad } from '../components/ui';
 import type { Interview, Participant } from '../types';
 import { fmt } from '../util';
+import Recordings from '../components/Recordings';
 
 interface Detail { interview: Interview; participants: Participant[]; recording_allowed: boolean }
 interface Criterion { key: string; label: string; weight: number }
@@ -77,6 +78,10 @@ export default function InterviewDetail() {
             ))}</div>
             {consentAsked && <p className="mu small">Nothing is recorded or transcribed unless everyone has agreed.</p>}
           </section>
+
+          {iv.record && boot.flags?.['interviews.recording'] !== false && (
+            <Recordings interviewId={iv.id} live={iv.mode === 'video' && iv.status === 'scheduled'} allowed={d.data.recording_allowed} amIn={amIn} />
+          )}
 
           <section className="card col gap16">
             <h2 className="h3">AI notes</h2>

@@ -1,7 +1,11 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../session.dart';
+import '../upload.dart';
 import '../util.dart';
 import 'candidate.dart';
 import 'shell.dart';
@@ -20,6 +24,34 @@ class _CandidatesScreenState extends State<CandidatesScreen> {
   String _q = '';
   String _filter = 'All';
   final _key = GlobalKey<LoaderState<List<Map>>>();
+  String? _sending;
+
+  /// Pick resumes or a ZIP and send them in pieces; the server reads them in the background.
+  Future<void> _addResumes() async {
+    final job = _job;
+    if (job == null) return;
+    final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['pdf', 'docx', 'rtf', 'txt', 'zip']);
+    if (picked.isEmpty) return;
+    var added = 0, failed = 0;
+    try {
+      for (final f in picked) {
+        if (f.path == null) continue;
+        final src = await FilePieces.open(File(f.path!), f.name);
+        final r = await PieceUploader().upload(job, src, onProgress: (sent, total, stage) {
+          if (mounted) setState(() => _sending = stage == 'sending' ? 'Sending ${f.name}: ${(sent * 100 ~/ total)}%' : 'Reading ${f.name}…');
+        });
+        final rep = (r['report'] as Map?) ?? {};
+        added += ((rep['added'] ?? 0) as num).toInt() + ((rep['merged'] ?? 0) as num).toInt();
+        failed += ((rep['failed'] ?? 0) as num).toInt();
+      }
+      if (mounted) toast(context, '$added added${failed > 0 ? ', $failed couldn\'t be read' : ''}.');
+      _key.currentState?.reload();
+    } catch (e) {
+      if (mounted) toast(context, '$e', error: true);
+    } finally {
+      if (mounted) setState(() => _sending = null);
+    }
+  }
 
   Future<List<Map>> _load() async {
     if (_jobs.isEmpty) {
@@ -35,6 +67,13 @@ class _CandidatesScreenState extends State<CandidatesScreen> {
     final stages = ['All', '80+', ...widget.session.stages];
     return Scaffold(
       appBar: AppBar(title: const Text('Candidates', style: TextStyle(fontWeight: FontWeight.w700))),
+      floatingActionButton: widget.session.can('recruiter') && _job != null
+          ? FloatingActionButton.extended(
+              onPressed: _sending == null ? _addResumes : null,
+              icon: _sending == null ? const Icon(Icons.upload_file) : const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+              label: Text(_sending ?? 'Add resumes'),
+            )
+          : null,
       body: Loader<List<Map>>(
         key: _key,
         load: _load,

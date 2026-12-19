@@ -39,6 +39,7 @@ async fn start_with(change: impl FnOnce(&mut Settings)) -> Srv {
         livekit_api_key: "devkey".into(),
         livekit_api_secret: "devsecret-devsecret-devsecret-00".into(),
         agent_secret: "agent-secret-for-tests-0123456789".into(),
+        ..Default::default()
     };
     let mut settings = settings;
     change(&mut settings);

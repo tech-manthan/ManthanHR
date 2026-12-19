@@ -99,9 +99,16 @@ static READERS: std::sync::LazyLock<tokio::sync::Semaphore> = std::sync::LazyLoc
 });
 pub const READ_TIME_LIMIT: std::time::Duration = std::time::Duration::from_secs(45);
 
-pub async fn extract_text(filename: &str, bytes: Vec<u8>) -> anyhow::Result<String> {
+pub async fn extract_text(st: &AppState, filename: &str, bytes: Vec<u8>) -> anyhow::Result<String> {
     let ext = filename.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
     let _turn = READERS.acquire().await?;
+    if let Some(program) = &st.settings.parse_program {
+        // Plain text needs no reader of its own.
+        if !matches!(ext.as_str(), "txt" | "md" | "") {
+            let text = crate::sandbox::read_in_child(program, &ext, bytes, st.settings.parse_memory_mb, st.settings.parse_seconds).await?;
+            return Ok(text);
+        }
+    }
     let job = tokio::task::spawn_blocking(move || hr_core::extract::extract_bytes(&bytes, &ext));
     match tokio::time::timeout(READ_TIME_LIMIT, job).await {
         Ok(r) => r?,
@@ -273,7 +280,7 @@ pub async fn write_log(st: &AppState, cx: &Context, r: &ItemResult) -> ApiResult
 
 /// Read a resume file and ingest it.
 pub async fn ingest_file(st: &AppState, cx: &Context, filename: &str, bytes: Vec<u8>, extra: Option<CandidateInput>) -> ApiResult<ItemResult> {
-    let text = match extract_text(filename, bytes.clone()).await {
+    let text = match extract_text(st, filename, bytes.clone()).await {
         Ok(t) => t,
         Err(e) => return failed(st, cx, filename, format!("Could not read the file: {e}")).await,
     };
