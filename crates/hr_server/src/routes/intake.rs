@@ -178,14 +178,50 @@ pub fn row_to_input(m: &ColumnMap, row: &[String], rowno: usize) -> hr_core::Can
 }
 
 /// Read rows from CSV or an Excel sheet.
+/// Limits for a spreadsheet of applicants.
+pub const TABLE_MAX_UNPACKED: u64 = 100 * 1024 * 1024;
+pub const TABLE_MAX_ROWS: usize = 50_000;
+pub const TABLE_MAX_COLS: usize = 200;
+
+/// Reads every part of a ZIP-based file and fails if it unpacks to more than `max` bytes.
+fn unpacked_size_ok(bytes: &[u8], max: u64) -> Result<(), String> {
+    let mut z = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| format!("Could not open the Excel file: {e}"))?;
+    let mut left = max;
+    for i in 0..z.len() {
+        let mut f = z.by_index(i).map_err(|e| format!("Could not open the Excel file: {e}"))?;
+        let n = std::io::copy(&mut (&mut f).take(left + 1), &mut std::io::sink()).map_err(|e| format!("Could not open the Excel file: {e}"))?;
+        if n > left { return Err(format!("The Excel file unpacks to more than {} MB.", max / 1024 / 1024)); }
+        left -= n;
+    }
+    Ok(())
+}
+
 pub fn read_table(name: &str, bytes: &[u8]) -> Result<Vec<Vec<String>>, String> {
     let lower = name.to_lowercase();
     if lower.ends_with(".xlsx") || lower.ends_with(".xls") {
-        use calamine::{Reader, Xlsx};
+        use calamine::{Data, Reader, Xlsx};
+        // An .xlsx is a ZIP of XML. Measure what it really unpacks to first,
+        // then read cell by cell, so a tiny file that claims a sheet of
+        // millions of empty cells can't eat the server's memory.
+        unpacked_size_ok(bytes, TABLE_MAX_UNPACKED)?;
         let mut wb: Xlsx<_> = Xlsx::new(Cursor::new(bytes.to_vec())).map_err(|e| format!("Could not open the Excel file: {e}"))?;
         let sheet = wb.sheet_names().first().cloned().ok_or("The Excel file has no sheets.")?;
-        let range = wb.worksheet_range(&sheet).map_err(|e| e.to_string())?;
-        Ok(range.rows().map(|r| r.iter().map(|c| c.to_string()).collect()).collect())
+        let mut cells = wb.worksheet_cells_reader(&sheet).map_err(|e| e.to_string())?;
+        let mut got: Vec<(usize, usize, String)> = vec![];
+        while let Some(c) = cells.next_cell().map_err(|e| e.to_string())? {
+            let (r, col) = (c.get_position().0 as usize, c.get_position().1 as usize);
+            let v = Data::from(c.get_value().clone()).to_string();
+            if v.is_empty() { continue; }
+            if r >= TABLE_MAX_ROWS { return Err(format!("The sheet has more than {TABLE_MAX_ROWS} rows. Split it into smaller files.")); }
+            if col >= TABLE_MAX_COLS { continue; }
+            got.push((r, col, v));
+        }
+        let (r0, c0) = (got.iter().map(|g| g.0).min().unwrap_or(0), got.iter().map(|g| g.1).min().unwrap_or(0));
+        let height = got.iter().map(|g| g.0 - r0 + 1).max().unwrap_or(0);
+        let width = got.iter().map(|g| g.1 - c0 + 1).max().unwrap_or(0);
+        let mut out = vec![vec![String::new(); width]; height];
+        for (r, c, v) in got { out[r - r0][c - c0] = v; }
+        Ok(out)
     } else {
         let text = String::from_utf8_lossy(bytes);
         let text = text.trim_start_matches('\u{feff}');
@@ -386,5 +422,53 @@ mod tests {
         let got = unzip_resumes(buf.get_ref()).unwrap();
         assert_eq!(got.len(), 1);
         assert_eq!(got[0].0, "a.txt");
+    }
+}
+
+#[cfg(test)]
+mod hostile_tables {
+    use std::io::Write;
+
+    fn xlsx(sheet: &str) -> Vec<u8> {
+        let mut buf = std::io::Cursor::new(Vec::new());
+        let mut z = zip::ZipWriter::new(&mut buf);
+        let o: zip::write::SimpleFileOptions = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        let parts = [
+            ("[Content_Types].xml", r#"<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>"#.to_string()),
+            ("_rels/.rels", r#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>"#.to_string()),
+            ("xl/workbook.xml", r#"<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>"#.to_string()),
+            ("xl/_rels/workbook.xml.rels", r#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#.to_string()),
+            ("xl/worksheets/sheet1.xml", format!(r#"<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>{sheet}</sheetData></worksheet>"#)),
+        ];
+        for (n, b) in parts { z.start_file(n, o).unwrap(); z.write_all(b.as_bytes()).unwrap(); }
+        z.finish().unwrap();
+        buf.into_inner()
+    }
+    fn cell(r: &str, v: &str) -> String { format!(r#"<c r="{r}" t="inlineStr"><is><t>{v}</t></is></c>"#) }
+
+    #[test]
+    fn a_normal_sheet_reads_from_its_first_cell() {
+        let s = format!(r#"<row r="2">{}{}</row><row r="3">{}{}</row>"#, cell("B2", "name"), cell("C2", "email"), cell("B3", "Ravi"), cell("C3", "ravi@example.com"));
+        let rows = super::read_table("a.xlsx", &xlsx(&s)).unwrap();
+        assert_eq!(rows, vec![vec!["name", "email"], vec!["Ravi", "ravi@example.com"]]);
+    }
+
+    #[test]
+    fn a_tiny_file_claiming_a_huge_sheet_is_cheap() {
+        // Two cells far apart used to make the reader build ~98 million empty cells.
+        let s = format!(r#"<row r="1">{}</row><row r="6000">{}</row>"#, cell("A1", "name"), cell("XFD6000", "x"));
+        let t = std::time::Instant::now();
+        let rows = super::read_table("a.xlsx", &xlsx(&s)).unwrap();
+        assert!(t.elapsed() < std::time::Duration::from_secs(1), "{:?}", t.elapsed());
+        assert_eq!(rows.len(), 1, "far-away columns are dropped, the rest kept");
+        let s = format!(r#"<row r="1">{}</row><row r="900000">{}</row>"#, cell("A1", "name"), cell("A900000", "x"));
+        assert!(super::read_table("a.xlsx", &xlsx(&s)).unwrap_err().contains("more than"));
+    }
+
+    #[test]
+    fn an_excel_zip_bomb_is_refused() {
+        let big = cell("A1", &"A".repeat(120 * 1024 * 1024));
+        let err = super::read_table("a.xlsx", &xlsx(&format!(r#"<row r="1">{big}</row>"#))).unwrap_err();
+        assert!(err.contains("unpacks to more than"), "{err}");
     }
 }

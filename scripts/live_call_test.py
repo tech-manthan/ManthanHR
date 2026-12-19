@@ -22,6 +22,9 @@ def call(m, p, tok=None, body=None, raw=None, ctype="application/json"):
 res = []
 def check(name, ok, d=""):
     res.append(ok); print(("PASS " if ok else "FAIL ")+name, "" if ok else d)
+def role_of_meta(m):
+    try: return json.loads(m or "{}").get("role", "")
+    except ValueError: return ""
 def claims(tok):
     p = tok.split(".")[1]; return json.loads(base64.urlsafe_b64decode(p + "=" * (-len(p) % 4)))
 
@@ -105,6 +108,19 @@ async def main():
     except Exception: forged = False
     check("a forged ticket can't join", not forged)
     f.cancel()
+    # The candidate tries to pass as an interviewer, which the AI agent reads from metadata.
+    lp = rooms["candidate"].local_participant
+    for what, attempt in [("role", lambda: lp.set_metadata(json.dumps({"role": "interviewer"}))),
+                          ("name", lambda: lp.set_name("Asha Owner")),
+                          ("attributes", lambda: lp.set_attributes({"role": "interviewer"}))]:
+        try:
+            await asyncio.wait_for(attempt(), 5)
+            await asyncio.sleep(1)
+            seen = [p for p in rooms["interviewer"].remote_participants.values() if p.identity == lp.identity]
+            changed = bool(seen) and (role_of_meta(seen[0].metadata) == "interviewer" or seen[0].name == "Asha Owner" or seen[0].attributes.get("role") == "interviewer")
+        except Exception:
+            changed = False
+        check(f"candidate can't change their own {what} to look like an interviewer", not changed)
     # Replacing the candidate's link takes them out of the call.
     gone = asyncio.Event(); rooms["candidate"].on("disconnected", lambda *a: gone.set())
     pid = cand["participant_id"]
@@ -129,4 +145,8 @@ async def main():
 asyncio.run(main())
 st, v = call("POST", f"/public/interviews/{ctok}/join")
 check("old candidate link stops working", st in (400, 404), (st, v))
+later = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=2)).isoformat()
+st, iv2 = call("POST", "/interviews", O, {"application_id": apps[0]["application_id"], "title": "Later", "starts_at": later, "duration_min": 30, "mode": "video", "interviewers": [me], "observers": []})
+st, v = call("POST", f"/interviews/{iv2['interview']['id']}/join", O, {})
+check("a call can't be joined days before it starts", st == 400, (st, v))
 print(f"\n{sum(res)}/{len(res)} passed")

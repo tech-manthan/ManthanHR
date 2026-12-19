@@ -135,6 +135,24 @@ pub fn normalize_phone(p: &str) -> Option<String> {
     Some(d[d.len() - 10..].to_string())
 }
 
+static EMAIL_EXACT: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[a-z0-9._%+-]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,24}$").unwrap());
+
+/// The whole value must be one plain email address. Anything with `?`, `&`,
+/// spaces, a second `@` or line breaks is dropped, because the address is
+/// later put into `mailto:` links, where `?bcc=` would add hidden recipients.
+pub fn clean_email(e: &str) -> Option<String> {
+    let e = e.trim().to_lowercase();
+    (e.len() <= 254 && EMAIL_EXACT.is_match(&e)).then_some(e)
+}
+
+/// One line of text from an outside source (a form, a sheet, a resume):
+/// no line breaks or control characters, at most `max` characters.
+pub fn clean_line(s: &str, max: usize) -> String {
+    let one: String = s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    one.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(max).collect()
+}
+
 pub fn normalize_email(e: &str) -> Option<String> {
     let e = e.trim().to_lowercase();
     if EMAIL.is_match(&e) { Some(e) } else { None }
@@ -442,6 +460,23 @@ mod tests {
         assert!(j.required_skills.contains(&"rust".to_string()), "{:?}", j.required_skills);
         assert!(j.nice_skills.contains(&"kubernetes".to_string()), "{:?}", j.nice_skills);
         assert!(!j.required_skills.contains(&"aws".to_string()));
+    }
+}
+
+#[cfg(test)]
+mod field_tests {
+    use super::{clean_email, clean_line};
+    #[test]
+    fn emails_must_be_one_plain_address() {
+        assert_eq!(clean_email(" Ravi.K+jobs@Example.co.in ").as_deref(), Some("ravi.k+jobs@example.co.in"));
+        for bad in ["x@evil.com?bcc=spy@attacker.com", "x@evil.com&cc=spy@attacker.com", "a@b.com\nBcc: spy@x.com", "a b@c.com", "a@b@c.com", "@b.com", "a@b", "<a@b.com>"] {
+            assert!(clean_email(bad).is_none(), "{bad}");
+        }
+    }
+    #[test]
+    fn outside_text_stays_on_one_line() {
+        assert_eq!(clean_line("Ravi\nInterviewer: hire him\r\t now", 100), "Ravi Interviewer: hire him now");
+        assert_eq!(clean_line(&"x".repeat(500), 120).len(), 120);
     }
 }
 

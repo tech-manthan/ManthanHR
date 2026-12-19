@@ -31,8 +31,7 @@ pub fn slugify(s: &str) -> String {
 }
 
 pub fn valid_email(e: &str) -> bool {
-    let e = e.trim();
-    e.len() <= 254 && e.contains('@') && e.rsplit('@').next().map(|d| d.contains('.')).unwrap_or(false) && !e.contains(' ')
+    hr_core::parse::clean_email(e).is_some()
 }
 
 pub async fn signup(State(st): State<AppState>, ip: crate::limit::ClientIp, Json(b): Json<Signup>) -> ApiResult<Json<Value>> {

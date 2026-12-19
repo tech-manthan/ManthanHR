@@ -44,3 +44,5 @@ calamine = "0.40"
 [dev-dependencies]
 reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "rustls-tls"] }
 http-body-util = "0.1"
+flate2 = "1"
+futures = "0.3"

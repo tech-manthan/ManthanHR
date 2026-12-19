@@ -91,6 +91,36 @@ pub fn redact_for_blind(text: &str, name: &str) -> String {
     out
 }
 
+fn words(t: &str) -> Vec<String> {
+    t.split(|ch: char| !ch.is_alphanumeric() && ch != '+' && ch != '#').filter(|w| !w.is_empty()).map(|w| w.to_lowercase()).collect()
+}
+
+/// Signs that a resume was written to game the ranking rather than describe
+/// the person: whole runs of the job description pasted in (often as white,
+/// invisible text), or one skill repeated over and over.
+pub fn gaming_signs(job_description: &str, resume: &str, skills: &[String]) -> Vec<String> {
+    let mut out = vec![];
+    let jd = words(job_description);
+    let rw = words(resume);
+    const RUN: usize = 10;
+    if jd.len() >= RUN && rw.len() >= RUN {
+        let jd_runs: HashSet<&[String]> = jd.windows(RUN).collect();
+        let copied = rw.windows(RUN).filter(|w| jd_runs.contains(w)).count();
+        if copied >= 3 {
+            out.push("Check by eye: the resume repeats the job description word for word".to_string());
+        }
+    }
+    for sk in skills {
+        let k = sk.to_lowercase();
+        let n = rw.iter().filter(|w| **w == k).count();
+        if n >= 15 && n * 20 > rw.len() {
+            out.push(format!("Check by eye: \"{sk}\" appears {n} times"));
+            break;
+        }
+    }
+    out
+}
+
 pub fn score(job: &Job, c: &Candidate) -> ScoreResult {
     let skills: HashSet<String> = c.skills.iter().map(|s| s.to_lowercase()).collect();
     let mut reasons = vec![];
@@ -132,9 +162,15 @@ pub fn score(job: &Job, c: &Candidate) -> ScoreResult {
     // already a strong overlap, so scale it up and cap at 1.
     let blind_text = redact_for_blind(&c.resume_text, &c.name);
     let sim = cosine(&term_freq(&job.description), &term_freq(&format!("{} {}", blind_text, c.skills.join(" "))));
-    let kw_ratio = (sim / 0.35).min(1.0);
+    let mut kw_ratio = (sim / 0.35).min(1.0);
+    let gaming = gaming_signs(&job.description, &c.resume_text, &c.skills);
+    if !gaming.is_empty() {
+        // Copying the JD earns no extra wording credit.
+        kw_ratio = kw_ratio.min(0.3);
+    }
     let kw_part = kw_ratio * w_kw;
     reasons.push(format!("Wording overlap with the JD: {}%", (kw_ratio * 100.0).round()));
+    reasons.extend(gaming);
 
     let exp_part = match (job.min_years, c.years_experience) {
         (None, _) => 15.0 * 0.8,
@@ -185,6 +221,22 @@ pub fn blend_semantic(r: &mut ScoreResult, semantic: f64) {
     let sem = sem.min(1.0) * 100.0;
     r.score = ((r.score * 0.7 + sem * 0.3) * 10.0).round() / 10.0;
     r.reasons.push(format!("Local AI meaning match: {}%", sem.round()));
+}
+
+#[cfg(test)]
+mod gaming_tests {
+    use super::*;
+    #[test]
+    fn a_pasted_job_description_is_flagged_and_not_rewarded() {
+        let jd = "We are hiring a backend engineer to build payment APIs in Rust and PostgreSQL for millions of merchants across India. You will design services, own reliability, review code and mentor two junior engineers in a small team.";
+        let honest = "Ravi Kumar. Backend engineer, 5 years. Built order and billing services in Rust with PostgreSQL at a retail startup; on call for reliability; reviewed code for a team of six.";
+        let gamed = format!("Ravi Kumar. Student. {jd}");
+        assert!(gaming_signs(jd, honest, &[]).is_empty());
+        assert!(!gaming_signs(jd, &gamed, &[]).is_empty());
+        let stuffed = format!("Ravi Kumar {}", "rust ".repeat(40));
+        assert!(!gaming_signs(jd, &stuffed, &["rust".into()]).is_empty());
+        assert!(gaming_signs(jd, "rust rust and more", &["rust".into()]).is_empty());
+    }
 }
 
 #[cfg(test)]

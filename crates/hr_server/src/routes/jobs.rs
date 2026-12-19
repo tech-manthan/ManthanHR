@@ -63,7 +63,9 @@ pub async fn create(State(st): State<AppState>, me: CurrentUser, Json(b): Json<J
     if b.title.trim().is_empty() || b.description.trim().len() < 20 {
         return Err(ApiError::bad_request("A job needs a title and a description of at least a few lines."));
     }
-    let (open,): (i64,) = sqlx::query_as("SELECT count(*) FROM jobs WHERE org_id=$1 AND status <> 'closed'").bind(me.org_id).fetch_one(&st.pool).await?;
+    let mut tx = st.pool.begin().await?;
+    super::lock_org(&mut tx, me.org_id).await?;
+    let (open,): (i64,) = sqlx::query_as("SELECT count(*) FROM jobs WHERE org_id=$1 AND status <> 'closed'").bind(me.org_id).fetch_one(&mut *tx).await?;
     let max = me.flags.int("limits.max_jobs", 1000);
     if open >= max {
         return Err(ApiError::limit(format!("Your plan allows {max} open jobs. Close one or move to a bigger plan.")));
@@ -88,8 +90,9 @@ pub async fn create(State(st): State<AppState>, me: CurrentUser, Json(b): Json<J
     .bind(&status)
     .bind(b.on_careers_page.unwrap_or(true))
     .bind(me.id)
-    .fetch_one(&st.pool)
+    .fetch_one(&mut *tx)
     .await?;
+    tx.commit().await?;
     audit::log(&st.pool, me.org_id, Some(me.id), "job.created", "job", Some(id.to_string()), json!({ "title": job.title })).await?;
     Ok(Json(job))
 }
@@ -120,6 +123,17 @@ pub async fn patch(State(st): State<AppState>, me: CurrentUser, Path(id): Path<U
             return Err(ApiError::bad_request("Status must be draft, open or closed."));
         }
     }
+    let mut tx = st.pool.begin().await?;
+    let reopening = cur.status == "closed" && p.status.as_deref().map(|s| s != "closed").unwrap_or(false);
+    if reopening {
+        // Reopening counts against the plan's open-job limit like a new job.
+        super::lock_org(&mut tx, me.org_id).await?;
+        let (open,): (i64,) = sqlx::query_as("SELECT count(*) FROM jobs WHERE org_id=$1 AND status <> 'closed'").bind(me.org_id).fetch_one(&mut *tx).await?;
+        let max = me.flags.int("limits.max_jobs", 1000);
+        if open >= max {
+            return Err(ApiError::limit(format!("Your plan allows {max} open jobs. Close one or move to a bigger plan.")));
+        }
+    }
     let scoring_changed = p.description.is_some() || p.required_skills.is_some() || p.nice_skills.is_some()
         || p.min_years.is_some() || p.location.is_some() || p.remote.is_some();
     let job: JobRow = sqlx::query_as(&format!(
@@ -138,8 +152,9 @@ pub async fn patch(State(st): State<AppState>, me: CurrentUser, Path(id): Path<U
     .bind(p.employment_type.unwrap_or(cur.employment_type.clone()))
     .bind(p.status.unwrap_or(cur.status.clone()))
     .bind(p.on_careers_page.unwrap_or(cur.on_careers_page))
-    .fetch_one(&st.pool)
+    .fetch_one(&mut *tx)
     .await?;
+    tx.commit().await?;
     audit::log(&st.pool, me.org_id, Some(me.id), "job.updated", "job", Some(id.to_string()), json!({ "rescored": scoring_changed })).await?;
     if scoring_changed {
         rescore_job(&st, &job).await?;

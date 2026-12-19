@@ -160,7 +160,7 @@ pub async fn draft(State(st): State<AppState>, me: CurrentUser, Path(app_id): Pa
     missing.extend(m2);
     missing.sort();
     missing.dedup();
-    let mailto = email.as_ref().map(|e| format!("mailto:{}?subject={}&body={}", e, pct(&subject), pct(&body)));
+    let mailto = email.as_ref().map(|e| format!("mailto:{}?subject={}&body={}", pct(e).replace("%40", "@"), pct(&subject), pct(&body)));
     let digits: String = phone.as_deref().unwrap_or("").chars().filter(|c| c.is_ascii_digit()).collect();
     let wa_number = if digits.len() == 10 { format!("91{digits}") } else { digits.clone() };
     let whatsapp = (!digits.is_empty()).then(|| format!("https://wa.me/{wa_number}?text={}", pct(&body)));

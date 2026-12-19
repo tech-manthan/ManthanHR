@@ -8,21 +8,23 @@ system was touched.
 
 ## Summary
 
-The review found 22 problems. All 22 are fixed, and each fix has a test.
-The known-but-unfixed risks are listed under "Accepted risks", with the
-reason. After the fixes, a live attack run of 31 tries against the local
-server was all blocked, and a real three-person video call passed 18 of 18
-checks.
+The review found 32 problems over three passes. All 32 are fixed, and each
+fix has a test. The known-but-unfixed risks are listed under "Accepted
+risks" and "Still accepted after round 2", with the reason. After the fixes,
+a live attack run of 31 tries against the local server was all blocked, and
+a real three-person video call passed 22 of 22 checks.
 
 | Severity | Found | Fixed |
 |---|---|---|
-| High | 5 | 5 |
-| Medium | 10 | 10 |
-| Low | 7 | 7 |
+| High | 7 | 7 |
+| Medium | 15 | 15 |
+| Low | 10 | 10 |
 
-A second round on 18 December 2026 added the phone app (now compiled with
-Flutter 3.50.3), a real LiveKit call and the Docker install: findings M8 to
-M10 and L4 to L7.
+- **First pass (18 December 2026):** H1 to H5, M1 to M7, L1 to L3.
+- **Phone app, real video call and Docker (18 December 2026):** M8 to M10,
+  L4 to L7.
+- **Round 2, an advanced attacker (19 December 2026):** R2-H1 to R2-H2,
+  R2-M1 to R2-M5, R2-L1 to R2-L3. See "Round 2" below.
 
 ## How it was tested
 
@@ -45,7 +47,7 @@ M10 and L4 to L7.
 6. **Real video call** with LiveKit server 1.14 on the same machine: an
    interviewer, a candidate and an observer joined through the app's
    tickets, audio went across, and the room rules were tried
-   (`scripts/live_call_test.py`, 18 checks).
+   (`scripts/live_call_test.py`, now 22 checks).
 7. **Phone app:** `flutter analyze`, `flutter test` and a full compile, plus
    a code review of how it stores the sign-in and opens links.
 
@@ -212,6 +214,153 @@ bug more than a security one, found in the real Docker run.)
 *Fix:* the agent's settings are optional in the compose file, and the
 agent refuses to run without them.
 
+## Round 2: an advanced attacker (19 December 2026)
+
+A second pass, again only against copies running on the review machine,
+looking for what a skilled attacker would chain together rather than single
+obvious holes. It found 10 more problems (2 high, 5 medium, 3 low). All are
+fixed, and each has a test. To be sure the findings were real, the new
+attack tests were also run against the code from before this round: 4 of
+the 5 that could run safely failed there (the fifth, other-company access,
+passed on the old code too, which confirms that part was already sound). The
+PDF test was not run against the old code on purpose: on the review machine
+it used up all 15 GB of memory and the system killed it.
+
+### What was tried
+
+- **Fresh library audits:** server, web, AI agent, desktop app. Nothing new;
+  the desktop app has 3 "unmaintained" warnings (Linux desktop bus
+  libraries), no known holes.
+- **Sign-in and sessions:** forged and altered tokens, reused tokens after
+  sign-out, tokens of removed users, password change (all other sessions
+  end), role changes taking effect at once. All held. There is no password
+  reset by email, so there is nothing to abuse there.
+- **Other companies' IDs through every route:** 21 tries in one test
+  (jobs, candidates, files, templates, intake keys, team members,
+  interviews, calendar files, invite links, scheduling an interview for
+  someone else's applicant). All refused, and afterwards nothing of the
+  first company had changed. A code search for queries without a company
+  filter found none that matter.
+- **Race conditions:** many requests at the same moment against plan
+  limits and the last-owner rule.
+- **Internal-network tricks:** odd ways of writing 127.0.0.1 (2130706433,
+  0x7f000001, 0177.0.0.1, 127.1), IPv4 hidden inside IPv6, cloud metadata,
+  redirects (already off), and DNS switching on inbox servers.
+- **Booby-trapped files:** 20,000 mangled PDFs, Word and RTF files
+  (`crates/hr_core/tests/fuzz_files.rs`), a compressed "PDF bomb", and
+  hostile Excel files.
+- **Steering the AI and the ranking:** resumes written to game the score,
+  names and form answers carrying fake transcript lines, and form fields
+  aimed at the email links HR opens.
+- **Video calls (real LiveKit):** a candidate changing their own role,
+  name or attributes to pass as an interviewer, joining days early, plus
+  round 1's checks. 22 of 22 pass (`scripts/live_call_test.py`).
+- **Desktop app:** Tauri permissions (only its own window, a save dialog
+  and opening web or email links), the content policy, and the server
+  address.
+- **Phone app:** a second read; still compiles cleanly and its tests pass.
+
+### High
+
+**R2-H1. A 1 MB PDF could crash the server.** A PDF whose compressed text
+unpacks to hundreds of megabytes made the reader use all the machine's
+memory; the system killed it within 12 seconds. Anyone could send one
+through the public careers page.
+*Fix:* before reading, every compressed part is unpacked and counted
+(including parts packed inside parts); over 64 MB in all is refused.
+Old compression kinds that can't be measured cheaply are refused. Only a
+few files are read at once, with a 45-second limit each.
+*Tests:* `a_pdf_bomb_is_refused_before_reading`,
+`a_pdf_bomb_sent_to_the_careers_page_is_refused_and_the_server_lives`,
+and the 20,000-file fuzz test.
+
+**R2-H2. A tiny Excel file could use gigabytes.** A 1.4 KB `.xlsx` with one
+cell in A1 and one in column XFD made the importer build about 98 million
+empty cells: 4 seconds of work and memory for every one of them. A ZIP bomb inside
+the `.xlsx` had no limit either.
+*Fix:* the file's real unpacked size is measured first (100 MB at most),
+then cells are read one by one, keeping at most 50,000 rows and 200 columns.
+*Tests:* `a_tiny_file_claiming_a_huge_sheet_is_cheap`,
+`an_excel_zip_bomb_is_refused`, `a_normal_sheet_reads_from_its_first_cell`.
+
+### Medium
+
+**R2-M1. Plan limits could be passed by sending requests at the same
+moment.** 12 "new job" requests sent together on a 3-job plan made 7 jobs.
+Reopening closed jobs, and reactivating removed team members, skipped the
+limit altogether.
+*Fix:* limit checks now hold the company's row while they count, and
+reopening or reactivating is counted like a new one.
+*Test:* `plan_limits_hold_when_many_requests_come_at_once`.
+
+**R2-M2. Two owners could remove each other at the same moment**, leaving a
+company with no owner (this happened on the old code).
+*Fix:* changes to a company's team happen one at a time.
+*Test:* `two_owners_cannot_remove_each_other_at_the_same_moment`.
+
+**R2-M3. Hidden email copies through an applicant's email address.** The
+careers form accepted an address like `me@example.com?bcc=spy@attacker.example`,
+and the email draft HR opens put it into a `mailto:` link unchanged, which
+adds a hidden recipient to HR's message. Form answers could also put line
+breaks in a name.
+*Fix:* every applicant field is cleaned when it comes in (one plain email
+address, names and places on one line, phone numbers as digits), and the
+address in `mailto:` links is encoded.
+*Tests:* `emails_must_be_one_plain_address`, `outside_text_stays_on_one_line`,
+`form_answers_cannot_add_hidden_mail_recipients_or_fake_lines`.
+
+**R2-M4. Pasting the job description into a resume won the ranking.** A
+"fresher" whose resume was the job description pasted twice (often hidden as
+white text) scored 100, above an honest, well-matched resume at 90.
+*Fix:* long runs copied word for word from the job description, or one
+skill repeated over and over, are flagged "Check by eye" and earn no extra
+wording credit. Now the honest resume ranks first.
+*Tests:* `a_pasted_job_description_is_flagged_and_not_rewarded`,
+`pasting_the_job_description_does_not_win_the_ranking`.
+
+**R2-M5. Internal addresses written in unusual ways.** The private-address
+check missed IPv4 addresses hidden in IPv6 (NAT64 `64:ff9b::`, 6to4
+`2002::`, `::127.0.0.1`), multicast, benchmarking and reserved ranges. The
+inbox (IMAP) check looked the name up, then connected by name again, so DNS
+could switch to an internal address in between.
+*Fix:* the check covers all of these, and the inbox connects to exactly
+the address that was checked.
+*Tests:* `odd_ways_of_writing_internal_addresses_are_caught`,
+`number_tricks_for_localhost_are_refused`.
+
+### Low
+
+**R2-L1. Fake speaker lines in the AI's notes.** A name with a line break
+(from a form) or speech containing one could start a fake
+"Interviewer: …" line in the transcript the AI summarises.
+*Fix:* speaker names and speech are kept on one line.
+*Test:* `test_names_and_speech_cannot_forge_transcript_lines`.
+
+**R2-L2. The desktop app accepted a plain `http://` server.** Its sign-in
+token would then cross the internet unprotected.
+*Fix:* like the phone app, plain http only for this computer, a private
+network or a `.local` name; addresses with a user name or password are
+refused; the address check doesn't follow redirects.
+*Test:* `serverAddressProblem` in `web/src/util.test.ts`.
+
+**R2-L3. Calendar files.** A lone carriage return in an interview title
+could start a new line in the `.ics` file (for example a fake attendee).
+*Fix:* control characters are removed.
+*Test:* `calendar_text_can_not_add_lines`.
+
+### Still accepted after round 2
+
+- The AI agent's secret is shared by every company on a server. Whoever
+  runs the agent can read every company's interview details. That is fine
+  for a self-hosted server; a hosted service should run one agent per
+  company or add per-company agent keys.
+- Hidden white text in a PDF can't be seen in the extracted text, so the
+  ranking flags copying and repetition but can't prove text was hidden.
+  The final decision stays with a person.
+- A forwarded candidate invite link lets whoever has it join as the
+  candidate (and push the real candidate out). HR can replace the link at
+  any time, which removes the holder from the call.
+
 ## What was checked and found sound
 
 - **Company separation:** every query is filtered by company. Covered by
@@ -294,6 +443,7 @@ cargo audit
 cd web && npm audit
 cd agent && pip-audit -r requirements.txt && pytest
 cd mobile && flutter analyze && flutter test
+FUZZ_ROUNDS=20000 cargo test --release -p hr_core --test fuzz_files
 HR_URL=http://127.0.0.1:8080 python3 scripts/attack_probe.py        # your own server only
 HR_URL=... HR_DB=... python scripts/live_call_test.py               # needs a LiveKit server
 ```

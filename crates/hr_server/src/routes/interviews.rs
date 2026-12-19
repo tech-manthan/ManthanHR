@@ -276,7 +276,19 @@ pub async fn new_link(State(st): State<AppState>, me: CurrentUser, Path((id, pid
 }
 
 fn ics_escape(s: &str) -> String {
+    // Control characters (a lone \r included) could start a new calendar line.
+    let s: String = s.chars().map(|c| if c == '\n' { '\n' } else if c.is_control() { ' ' } else { c }).collect();
     s.replace('\\', "\\\\").replace(';', "\\;").replace(',', "\\,").replace('\n', "\\n")
+}
+
+#[cfg(test)]
+mod ics_tests {
+    #[test]
+    fn calendar_text_can_not_add_lines() {
+        let e = super::ics_escape("Call\r\nATTENDEE:mailto:spy@x.com\rORGANIZER:x");
+        assert!(!e.contains('\r') && !e.contains('\n'), "{e:?}");
+        assert!(e.contains("\\nATTENDEE"));
+    }
 }
 
 /// A calendar file HR can attach to their own invite email.

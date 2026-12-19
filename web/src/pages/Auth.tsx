@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, isAppShell, serverAddress, setServerAddress } from '../api';
 import { useSession } from '../session';
 import { ErrorNote } from '../components/ui';
+import { serverAddressProblem } from '../util';
 
 function AuthFrame({ children }: { children: ReactNode }) {
   return (
@@ -121,8 +122,10 @@ export function ServerAddress() {
     e.preventDefault();
     setBusy(true); setErr(null);
     const clean = url.trim().replace(/\/+$/, '');
+    const problem = serverAddressProblem(clean);
+    if (problem) { setErr(problem); setBusy(false); return; }
     try {
-      const r = await fetch(`${clean}/api/v1/health`);
+      const r = await fetch(`${clean}/api/v1/health`, { redirect: 'error' });
       if (!r.ok) throw new Error();
       setServerAddress(clean);
       location.hash = '#/login';

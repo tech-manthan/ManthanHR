@@ -230,7 +230,9 @@ The tests run the real server against the `hr_test` database. They cover:
 - security: browser protections, oversized requests, sign-in leaks,
   password guessing, model keys sent to a new address, other companies and
   lower roles being refused, signed webhooks, and first-company-only signup
-  (`tests/security.rs`)
+  (`tests/security.rs`), plus requests sent at the same moment against
+  plan limits and the owner rule, PDF and Excel bombs, and hostile form answers
+- 20,000 mangled PDF, Word and RTF files (`crates/hr_core/tests/fuzz_files.rs`)
 
 Set `TEST_DATABASE_URL` to use another database.
 

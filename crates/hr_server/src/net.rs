@@ -10,17 +10,46 @@ use std::net::IpAddr;
 pub fn is_private(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v) => {
+            let o = v.octets();
             v.is_private() || v.is_loopback() || v.is_link_local() || v.is_unspecified() || v.is_broadcast()
-                || v.octets()[0] == 100 && (64..128).contains(&v.octets()[1]) // carrier-grade NAT
-                || v.octets()[0] == 0
+                || v.is_multicast()
+                || o[0] == 0
+                || o[0] == 100 && (64..128).contains(&o[1]) // carrier-grade NAT
+                || o[0] == 192 && o[1] == 0 && o[2] == 0 // IETF protocol assignments
+                || o[0] == 198 && (o[1] == 18 || o[1] == 19) // network benchmarking
+                || o[0] >= 240 // reserved
         }
         IpAddr::V6(v) => {
-            v.is_loopback() || v.is_unspecified()
-                || (v.segments()[0] & 0xfe00) == 0xfc00 // unique local
-                || (v.segments()[0] & 0xffc0) == 0xfe80 // link local
+            let s = v.segments();
+            v.is_loopback() || v.is_unspecified() || v.is_multicast()
+                || (s[0] & 0xfe00) == 0xfc00 // unique local
+                || (s[0] & 0xffc0) == 0xfe80 // link local
+                || (s[0] & 0xffc0) == 0xfec0 // old site local
                 || v.to_ipv4_mapped().map(|m| is_private(IpAddr::V4(m))).unwrap_or(false)
+                // An IPv4 address hidden inside IPv6: NAT64 (64:ff9b::/96),
+                // 6to4 (2002::/16) and the old "compatible" form (::a.b.c.d).
+                || (s[0] == 0x64 && s[1] == 0xff9b && s[2..6] == [0, 0, 0, 0])
+                    && is_private(IpAddr::V4(std::net::Ipv4Addr::new((s[6] >> 8) as u8, s[6] as u8, (s[7] >> 8) as u8, s[7] as u8)))
+                || s[0] == 0x2002 && is_private(IpAddr::V4(std::net::Ipv4Addr::new((s[1] >> 8) as u8, s[1] as u8, (s[2] >> 8) as u8, s[2] as u8)))
+                || (s[0..6] == [0, 0, 0, 0, 0, 0])
+                    && is_private(IpAddr::V4(std::net::Ipv4Addr::new((s[6] >> 8) as u8, s[6] as u8, (s[7] >> 8) as u8, s[7] as u8)))
         }
     }
+}
+
+/// Look `host` up once, refuse private addresses unless allowed, and give
+/// back the address to connect to. Connecting to exactly this address (not
+/// the name again) means DNS can't switch it to an internal one in between.
+pub async fn resolve_checked(host: &str, port: u16, allow_private: bool) -> Result<std::net::SocketAddr> {
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    let addrs: Vec<std::net::SocketAddr> = tokio::net::lookup_host((host, port)).await.map_err(|e| anyhow!("can't find {host}: {e}"))?.collect();
+    if addrs.is_empty() {
+        return Err(anyhow!("can't find {host}"));
+    }
+    if !allow_private && addrs.iter().any(|a| is_private(a.ip())) {
+        return Err(anyhow!("{host} is a private network address, which this server doesn't connect to"));
+    }
+    Ok(addrs[0])
 }
 
 /// Resolve `host` and refuse it if any address is private, unless allowed.
@@ -88,6 +117,27 @@ pub fn url_host(url: &str) -> Result<(String, u16)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn odd_ways_of_writing_internal_addresses_are_caught() {
+        for a in ["127.0.0.1", "0.0.0.0", "169.254.169.254", "100.64.0.1", "198.18.0.1", "224.0.0.1", "255.255.255.255", "240.0.0.1",
+                  "::1", "::", "fd00::1", "fe80::1", "fec0::1", "ff02::1", "::ffff:127.0.0.1", "::ffff:10.0.0.1",
+                  "64:ff9b::7f00:1", "2002:7f00:1::", "2002:a9fe:a9fe::", "::127.0.0.1"] {
+            assert!(is_private(a.parse().unwrap()), "{a}");
+        }
+        for a in ["8.8.8.8", "1.1.1.1", "2606:4700:4700::1111", "64:ff9b::808:808", "2002:808:808::"] {
+            assert!(!is_private(a.parse().unwrap()), "{a}");
+        }
+    }
+
+    #[tokio::test]
+    async fn number_tricks_for_localhost_are_refused() {
+        // These all mean 127.0.0.1 to the system's address lookup.
+        for h in ["2130706433", "0x7f000001", "0177.0.0.1", "127.1", "0x7f.1"] {
+            assert!(resolve_checked(h, 80, false).await.is_err(), "{h}");
+        }
+        assert!(resolve_checked("127.0.0.1", 80, true).await.is_ok());
+    }
     #[test]
     fn private_ranges() {
         for ip in ["127.0.0.1", "10.1.2.3", "192.168.0.5", "172.16.9.9", "169.254.169.254", "100.64.0.1", "::1", "fd00::1", "::ffff:10.0.0.1"] {

@@ -63,3 +63,24 @@ export function safeHref(u: string | null | undefined): string | undefined {
   if (!/^https?:\/\/[^\s/]/i.test(t) || /[\s"<>`\\]/.test(t)) return undefined;
   return t;
 }
+
+/** Plain http sends the sign-in token unprotected, so the desktop app only
+ *  allows it for this computer, a private network or a .local name. */
+export function plainHttpAllowed(host: string): boolean {
+  const h = host.toLowerCase().replace(/^\[|\]$/g, '');
+  if (h === 'localhost' || h.endsWith('.local') || h === '::1') return true;
+  const p = h.split('.');
+  if (p.length !== 4 || p.some((x) => !/^\d{1,3}$/.test(x) || Number(x) > 255)) return false;
+  const [a, b] = p.map(Number);
+  return a === 10 || a === 127 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 100 && b >= 64 && b <= 127);
+}
+
+/** What's wrong with a server address typed into the desktop app, or null. */
+export function serverAddressProblem(raw: string): string | null {
+  let u: URL;
+  try { u = new URL(raw.trim()); } catch { return "That address doesn't look right."; }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return 'Use an https:// address.';
+  if (u.username || u.password) return 'Leave the user name and password out of the address.';
+  if (u.protocol === 'http:' && !plainHttpAllowed(u.hostname)) return 'Use an https:// address. Plain http would send your sign-in unprotected.';
+  return null;
+}

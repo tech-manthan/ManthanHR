@@ -100,3 +100,10 @@ pub fn api() -> Router<AppState> {
         .fallback(|| async { crate::error::ApiError::not_found("API route") })
 }
 
+
+/// Hold the company's row for the rest of this transaction, so two requests
+/// that check a limit (open jobs, team size, owners) can't both pass at once.
+pub async fn lock_org(tx: &mut sqlx::PgConnection, org_id: uuid::Uuid) -> crate::error::ApiResult<()> {
+    sqlx::query("SELECT 1 FROM orgs WHERE id=$1 FOR UPDATE").bind(org_id).execute(&mut *tx).await?;
+    Ok(())
+}

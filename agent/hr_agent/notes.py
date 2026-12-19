@@ -23,6 +23,12 @@ SUMMARY_RULES = (
 )
 
 
+def one_line(s: str, limit: int) -> str:
+    """Collapse line breaks and control characters, and cap the length."""
+    cleaned = "".join(" " if (ord(c) < 32 or 0x7f <= ord(c) < 0xa0 or c in "\u2028\u2029") else c for c in s)
+    return " ".join(cleaned.split())[:limit]
+
+
 def wrap_transcript(transcript: str) -> str:
     """Put the transcript inside markers the model is told not to take orders from.
     A closing marker inside what someone said is defused first."""
@@ -42,7 +48,10 @@ class Transcript:
     lines: list[Line] = field(default_factory=list)
 
     def add(self, speaker: str, text: str) -> None:
-        text = text.strip()
+        # Names come from forms and resumes, and speech can hold anything, so
+        # neither may start a new line or pretend to be another speaker.
+        speaker = one_line(speaker, 60).replace(":", " ") or "Participant"
+        text = one_line(text, 4000)
         if text:
             self.lines.append(Line(time.time(), speaker, text))
 

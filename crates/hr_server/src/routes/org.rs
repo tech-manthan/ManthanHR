@@ -113,7 +113,10 @@ pub async fn create_user(State(st): State<AppState>, me: CurrentUser, Json(b): J
         return Err(ApiError::bad_request("A name and a valid email are needed."));
     }
     check_password_rules(&b.password)?;
-    let (count,): (i64,) = sqlx::query_as("SELECT count(*) FROM users WHERE org_id=$1 AND active").bind(me.org_id).fetch_one(&st.pool).await?;
+    let hash = auth::hash_password(&b.password)?;
+    let mut tx = st.pool.begin().await?;
+    super::lock_org(&mut tx, me.org_id).await?;
+    let (count,): (i64,) = sqlx::query_as("SELECT count(*) FROM users WHERE org_id=$1 AND active").bind(me.org_id).fetch_one(&mut *tx).await?;
     let max = me.flags.int("limits.max_users", 1000);
     if count >= max {
         return Err(ApiError::limit(format!("Your plan allows {max} team members.")));
@@ -122,9 +125,10 @@ pub async fn create_user(State(st): State<AppState>, me: CurrentUser, Json(b): J
     let user: UserRow = sqlx::query_as(&format!(
         "INSERT INTO users (id, org_id, email, name, password_hash, role) VALUES ($1,$2,$3,$4,$5,$6) RETURNING {USER_COLS}"
     ))
-    .bind(id).bind(me.org_id).bind(&email).bind(b.name.trim()).bind(auth::hash_password(&b.password)?).bind(role.as_str())
-    .fetch_one(&st.pool)
+    .bind(id).bind(me.org_id).bind(&email).bind(b.name.trim()).bind(hash).bind(role.as_str())
+    .fetch_one(&mut *tx)
     .await?;
+    tx.commit().await?;
     audit::log(&st.pool, me.org_id, Some(me.id), "user.created", "user", Some(id.to_string()), json!({ "email": email, "role": role.as_str() })).await?;
     Ok(Json(user))
 }
@@ -138,7 +142,11 @@ pub struct UserPatch {
 
 pub async fn patch_user(State(st): State<AppState>, me: CurrentUser, Path(id): Path<Uuid>, Json(p): Json<UserPatch>) -> ApiResult<Json<UserRow>> {
     me.require(Role::Admin)?;
-    let target: UserRow = sqlx::query_as(&format!("SELECT {USER_COLS} FROM users WHERE id=$1 AND org_id=$2")).bind(id).bind(me.org_id).fetch_one(&st.pool).await?;
+    // One change to a company's team at a time, so two owners can't remove
+    // each other at once, and reactivating someone can't pass the plan limit.
+    let mut tx = st.pool.begin().await?;
+    super::lock_org(&mut tx, me.org_id).await?;
+    let target: UserRow = sqlx::query_as(&format!("SELECT {USER_COLS} FROM users WHERE id=$1 AND org_id=$2")).bind(id).bind(me.org_id).fetch_one(&mut *tx).await?;
     let target_role = Role::parse(&target.role).unwrap_or(Role::Viewer);
     if target_role > me.role || (target_role == Role::Owner && me.role != Role::Owner) {
         return Err(ApiError::forbidden("You can't change someone with a higher role."));
@@ -153,12 +161,18 @@ pub async fn patch_user(State(st): State<AppState>, me: CurrentUser, Path(id): P
     };
     let active = p.active.unwrap_or(target.active);
     if target_role == Role::Owner && (new_role != Role::Owner || !active) {
-        let (owners,): (i64,) = sqlx::query_as("SELECT count(*) FROM users WHERE org_id=$1 AND role='owner' AND active").bind(me.org_id).fetch_one(&st.pool).await?;
+        let (owners,): (i64,) = sqlx::query_as("SELECT count(*) FROM users WHERE org_id=$1 AND role='owner' AND active").bind(me.org_id).fetch_one(&mut *tx).await?;
         if owners <= 1 {
             return Err(ApiError::bad_request("A company needs at least one active owner."));
         }
     }
-    let mut tx = st.pool.begin().await?;
+    if active && !target.active {
+        let (count,): (i64,) = sqlx::query_as("SELECT count(*) FROM users WHERE org_id=$1 AND active").bind(me.org_id).fetch_one(&mut *tx).await?;
+        let max = me.flags.int("limits.max_users", 1000);
+        if count >= max {
+            return Err(ApiError::limit(format!("Your plan allows {max} team members.")));
+        }
+    }
     let user: UserRow = sqlx::query_as(&format!("UPDATE users SET role=$3, active=$4, name=$5 WHERE id=$1 AND org_id=$2 RETURNING {USER_COLS}"))
         .bind(id).bind(me.org_id).bind(new_role.as_str()).bind(active).bind(p.name.unwrap_or(target.name.clone()))
         .fetch_one(&mut *tx).await?;

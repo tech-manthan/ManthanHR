@@ -42,7 +42,63 @@ pub fn extract_bytes(bytes: &[u8], ext: &str) -> Result<String> {
     Ok(text)
 }
 
+/// Most a PDF's compressed parts may unpack to, all together. A resume's
+/// text and fonts are a few megabytes; a "PDF bomb" of 1 MB can unpack to
+/// many gigabytes and take the server down.
+pub const PDF_MAX_UNPACKED: u64 = 64 * 1024 * 1024;
+
+fn find(hay: &[u8], needle: &[u8], from: usize) -> Option<usize> {
+    if from >= hay.len() { return None; }
+    hay[from..].windows(needle.len()).position(|w| w == needle).map(|p| p + from)
+}
+
+/// Unpack one compressed part, counting every byte against the budget. A
+/// part that unpacks to another compressed part is unpacked again, so
+/// layered bombs count too.
+fn count_unpacked(data: &[u8], used: &mut u64, depth: u8) -> Result<()> {
+    let mut d = flate2::read::ZlibDecoder::new(data);
+    let mut keep = Vec::new();
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        let n = match d.read(&mut buf) { Ok(0) => break, Ok(n) => n, Err(_) => break };
+        *used += n as u64;
+        if *used > PDF_MAX_UNPACKED {
+            bail!("this PDF unpacks to more than {} MB, which is far more than a resume needs", PDF_MAX_UNPACKED / 1024 / 1024);
+        }
+        if depth < 3 && keep.len() < PDF_MAX_UNPACKED as usize { keep.extend_from_slice(&buf[..n]); }
+    }
+    if depth < 3 && keep.len() > 2 && keep[0] == 0x78 {
+        count_unpacked(&keep, used, depth + 1)?;
+    }
+    Ok(())
+}
+
+/// Checks a PDF before the real reader sees it: refuses the compression
+/// kinds resumes don't use and that can't be measured cheaply, and refuses
+/// files whose compressed parts unpack to more than [`PDF_MAX_UNPACKED`].
+pub fn check_pdf_size(bytes: &[u8]) -> Result<()> {
+    for f in [&b"/LZWDecode"[..], b"/RunLengthDecode"] {
+        if find(bytes, f, 0).is_some() {
+            bail!("this PDF uses an old kind of compression; save it again as a normal PDF");
+        }
+    }
+    let mut used = 0u64;
+    let mut at = 0;
+    while let Some(p) = find(bytes, b"stream", at) {
+        at = p + 6;
+        if p >= 3 && &bytes[p - 3..p] == b"end" { continue; }
+        let mut start = at;
+        if bytes.get(start) == Some(&b'\r') { start += 1; }
+        if bytes.get(start) == Some(&b'\n') { start += 1; }
+        let end = find(bytes, b"endstream", start).unwrap_or(bytes.len());
+        count_unpacked(&bytes[start..end], &mut used, 0)?;
+        at = end;
+    }
+    Ok(())
+}
+
 fn extract_pdf(bytes: &[u8]) -> Result<String> {
+    check_pdf_size(bytes)?;
     // pdf-extract can panic on unusual files, so keep that inside this call.
     let owned = bytes.to_vec();
     match std::panic::catch_unwind(move || pdf_extract::extract_text_from_mem(&owned)) {
@@ -120,6 +176,43 @@ pub fn tidy(s: &str) -> String {
         lines.push(l);
     }
     lines.join("\n").trim().to_string()
+}
+
+#[cfg(test)]
+mod pdf_bomb_tests {
+    use super::*;
+    use std::io::Write;
+
+    fn zlib(data: &[u8]) -> Vec<u8> {
+        let mut e = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
+        e.write_all(data).unwrap();
+        e.finish().unwrap()
+    }
+
+    fn pdf_with_stream(stream: &[u8]) -> Vec<u8> {
+        let mut v = b"%PDF-1.4\n1 0 obj\n<< /Length 9 /Filter /FlateDecode >>\nstream\n".to_vec();
+        v.extend_from_slice(stream);
+        v.extend_from_slice(b"\nendstream\nendobj\n%%EOF\n");
+        v
+    }
+
+    #[test]
+    fn a_pdf_bomb_is_refused_before_reading() {
+        let bomb = zlib(&vec![b'A'; 80 * 1024 * 1024]);
+        assert!(bomb.len() < 200 * 1024, "the bomb is small: {}", bomb.len());
+        let err = check_pdf_size(&pdf_with_stream(&bomb)).unwrap_err().to_string();
+        assert!(err.contains("unpacks to more than"), "{err}");
+        // Layered: a small part that unpacks to another compressed part.
+        let layered = zlib(&zlib(&vec![0u8; 200 * 1024 * 1024]));
+        assert!(check_pdf_size(&pdf_with_stream(&layered)).is_err());
+        assert!(extract_bytes(&pdf_with_stream(&bomb), "pdf").is_err());
+    }
+
+    #[test]
+    fn normal_pdf_parts_pass_and_old_compression_is_refused() {
+        assert!(check_pdf_size(&pdf_with_stream(&zlib(b"BT (Ravi Kumar) Tj ET"))).is_ok());
+        assert!(check_pdf_size(b"%PDF-1.4 << /Filter /LZWDecode >> stream\nxx\nendstream").is_err());
+    }
 }
 
 #[cfg(test)]

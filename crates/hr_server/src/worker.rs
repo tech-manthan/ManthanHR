@@ -204,9 +204,10 @@ pub fn resumes_in_message(raw: &[u8]) -> Vec<MailResume> {
     out
 }
 
-fn fetch_unseen(cfg: &ImapConfig, password: &str) -> Result<Vec<Vec<u8>>> {
+fn fetch_unseen(cfg: &ImapConfig, addr: std::net::SocketAddr, password: &str) -> Result<Vec<Vec<u8>>> {
     let tls = native_tls::TlsConnector::builder().build()?;
-    let client = imap::connect((cfg.host.as_str(), cfg.port), &cfg.host, &tls)?;
+    // Connect to the address that was checked, with the name for TLS.
+    let client = imap::connect(addr, &cfg.host, &tls)?;
     let mut session = client.login(&cfg.username, password).map_err(|(e, _)| anyhow!("sign-in to the inbox failed: {e}"))?;
     session.select(&cfg.mailbox)?;
     let ids = session.search("UNSEEN")?;
@@ -239,9 +240,9 @@ async fn poll_inbox(st: &AppState, org_id: Option<Uuid>, p: &Value) -> Result<()
     let password = crypto::decrypt(&st.secret_key, &cfg.password)?;
     let f = flags::resolve(&st.pool, &st.flags, org_id, &plan, None).await?;
 
-    crate::net::check_host(&cfg.host, cfg.port, st.settings.allow_private_network).await?;
+    let addr = crate::net::resolve_checked(&cfg.host, cfg.port, st.settings.allow_private_network).await?;
     let cfg2 = cfg.clone();
-    let fetched = tokio::task::spawn_blocking(move || fetch_unseen(&cfg2, &password)).await?;
+    let fetched = tokio::task::spawn_blocking(move || fetch_unseen(&cfg2, addr, &password)).await?;
     let raws = match fetched {
         Ok(r) => r,
         Err(e) => {

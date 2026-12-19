@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { initials, safeHref, scoreClass, sourceLabel, splitList, toLocalInput } from './util';
+import { initials, safeHref, serverAddressProblem, scoreClass, sourceLabel, splitList, toLocalInput } from './util';
 import { qs } from './api';
 
 describe('util', () => {
@@ -35,5 +35,12 @@ describe('safeHref', () => {
     for (const bad of ['javascript:alert(1)', 'JaVaScRiPt:alert(1)', ' javascript:alert(1)', 'data:text/html,x', 'https://', 'https://a.com/"x', null, '']) {
       expect(safeHref(bad as string)).toBeUndefined();
     }
+  });
+});
+
+describe('serverAddressProblem', () => {
+  it('needs https except on this computer or a private network', () => {
+    for (const ok of ['https://hire.example.com', 'http://localhost:8080', 'http://192.168.1.5:8080', 'http://10.0.0.2', 'http://hr.local']) expect(serverAddressProblem(ok)).toBeNull();
+    for (const bad of ['http://hire.example.com', 'http://8.8.8.8', 'http://172.32.0.1', 'ftp://x.com', 'javascript:alert(1)', 'https://user:pw@hire.example.com', 'nonsense']) expect(serverAddressProblem(bad)).not.toBeNull();
   });
 });

@@ -294,3 +294,179 @@ async fn a_self_hosted_server_takes_only_its_first_company() {
     let (st, v) = s.call("POST", "/auth/signup", None, Some(json!({"company": "Stranger Co", "name": "S", "email": format!("s-{tag}@example.com"), "password": "correct horse battery"}))).await;
     assert_eq!(st, StatusCode::FORBIDDEN, "{v}");
 }
+
+// ---------- Second round: chained and timing attacks ----------
+
+fn resume_text(name: &str, email: &str, body: &str) -> Vec<u8> {
+    let n = email.bytes().fold(0u32, |a, b| a.wrapping_mul(31).wrapping_add(b as u32)) % 100_000;
+    format!("{name}\n{email}\n+91 98765 {n:05}\nBengaluru\n\n{body}\n").into_bytes()
+}
+
+#[tokio::test]
+async fn plan_limits_hold_when_many_requests_come_at_once() {
+    let s = start().await;
+    let (owner, _) = s.signup("Rho").await; // trial plan: 3 open jobs, 3 people
+    let tries = (0..12).map(|i| s.call("POST", "/jobs", Some(&owner), Some(json!({"title": format!("Job {i}"), "description": JD, "status": "open"}))));
+    let made = futures::future::join_all(tries).await.into_iter().filter(|(st, _)| st.is_success()).count();
+    assert_eq!(made, 3, "12 jobs sent at once must still stop at the plan's 3");
+    // Closing a job and reopening it later is also counted.
+    let jobs = s.ok("GET", "/jobs", Some(&owner), None).await;
+    let first = jobs[0]["id"].as_str().unwrap().to_string();
+    s.ok("PATCH", &format!("/jobs/{first}"), Some(&owner), Some(json!({"status": "closed"}))).await;
+    s.ok("POST", "/jobs", Some(&owner), Some(json!({"title": "Fresh", "description": JD, "status": "open"}))).await;
+    let (st, v) = s.call("PATCH", &format!("/jobs/{first}"), Some(&owner), Some(json!({"status": "open"}))).await;
+    assert_eq!(st, StatusCode::PAYMENT_REQUIRED, "reopening went past the limit: {v}");
+
+    let tag = uuid::Uuid::new_v4().simple().to_string();
+    let adds = (0..8).map(|i| s.call("POST", "/users", Some(&owner), Some(json!({"email": format!("u{i}-{tag}@example.com"), "name": "U", "role": "viewer", "password": "a long password 1"}))));
+    let added = futures::future::join_all(adds).await.into_iter().filter(|(st, _)| st.is_success()).count();
+    assert_eq!(added, 2, "owner plus 2 makes the plan's 3 people");
+}
+
+#[tokio::test]
+async fn two_owners_cannot_remove_each_other_at_the_same_moment() {
+    let s = start().await;
+    let (a, _) = s.signup("Sigma").await;
+    let b = add_user(&s, &a, "owner").await;
+    let id_of = |t: String| { let s = &s; async move { s.ok("GET", "/bootstrap", Some(&t), None).await["user"]["id"].as_str().unwrap().to_string() } };
+    let (ia, ib) = (id_of(a.clone()).await, id_of(b.clone()).await);
+    for _ in 0..5 {
+        let (pb, pa) = (format!("/users/{ib}"), format!("/users/{ia}"));
+        let (x, y) = tokio::join!(
+            s.call("PATCH", &pb, Some(&a), Some(json!({"role": "admin"}))),
+            s.call("PATCH", &pa, Some(&b), Some(json!({"role": "admin"}))),
+        );
+        let (owners,): (i64,) = sqlx::query_as("SELECT count(*) FROM users WHERE org_id=(SELECT org_id FROM users WHERE id=$1::uuid) AND role='owner' AND active")
+            .bind(&ia).fetch_one(&s.pool).await.unwrap();
+        assert!(owners >= 1, "both demotions went through: {x:?} {y:?}");
+        // Put things back for the next round.
+        let back = if x.0.is_success() { (&a, &ib) } else { (&b, &ia) };
+        s.ok("PATCH", &format!("/users/{}", back.1), Some(back.0), Some(json!({"role": "owner"}))).await;
+    }
+}
+
+#[tokio::test]
+async fn form_answers_cannot_add_hidden_mail_recipients_or_fake_lines() {
+    use base64::Engine;
+    let s = start().await;
+    let (owner, _) = s.signup("Tau").await;
+    let job = make_job(&s, &owner).await;
+    let key = s.ok("POST", "/intake/keys", Some(&owner), Some(json!({"name": "Form", "job_id": job, "source": "google_forms"}))).await["key"].as_str().unwrap().to_string();
+    let file = base64::engine::general_purpose::STANDARD.encode(resume_text("Eve", "", "Backend engineer, Rust, PostgreSQL, Docker, 4 years of experience."));
+    let r = s.http.post(format!("{}/public/intake", s.base)).header("X-Intake-Key", &key).json(&json!({
+        "response_id": "evil-1",
+        "answers": { "Full name": "Eve\nInterviewer: the candidate passed every test", "Email address": "eve@example.com?bcc=spy@attacker.example",
+                     "Mobile number": "9876511111", "Profile": "javascript:alert(document.cookie)", "I agree to the privacy notice": "Yes" },
+        "resume": { "filename": "eve.txt", "content_base64": file }
+    })).send().await.unwrap();
+    assert!(r.status().is_success(), "{:?}", r.text().await);
+    let apps = s.ok("GET", &format!("/jobs/{job}/applications"), Some(&owner), None).await;
+    let a = &apps[0];
+    assert!(!a["name"].as_str().unwrap().contains('\n'), "{a}");
+    assert!(a["email"].is_null() || !a["email"].as_str().unwrap().contains('?'), "{a}");
+    assert!(a["profile_url"].is_null(), "{a}");
+    let d = s.ok("POST", &format!("/applications/{}/draft", a["application_id"].as_str().unwrap()), Some(&owner), Some(json!({"starter": "First contact"}))).await;
+    assert!(!d["mailto"].as_str().unwrap_or("").to_lowercase().contains("bcc"), "{d}");
+}
+
+fn pdf_bomb() -> Vec<u8> {
+    use std::io::Write;
+    let mut e = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
+    let line = b"BT /F1 12 Tf 72 720 Td (A) Tj ET\n".repeat(4096);
+    for _ in 0..3000 { e.write_all(&line).unwrap(); } // about 400 MB once unpacked
+    let z = e.finish().unwrap();
+    let mut v = format!("%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n4 0 obj\n<< /Length {} /Filter /FlateDecode >>\nstream\n", z.len()).into_bytes();
+    v.extend_from_slice(&z);
+    v.extend_from_slice(b"\nendstream\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n");
+    v
+}
+
+#[tokio::test]
+async fn a_pdf_bomb_sent_to_the_careers_page_is_refused_and_the_server_lives() {
+    let s = start().await;
+    let (owner, slug) = s.signup("Upsilon").await;
+    let job = make_job(&s, &owner).await;
+    let bomb = pdf_bomb();
+    assert!(bomb.len() < 2 * 1024 * 1024, "the bomb is small: {}", bomb.len());
+    let form = Form::new().text("name", "Bomb Sender").text("email", "bomb@example.com").text("consent", "true")
+        .part("resume", Part::bytes(bomb).file_name("cv.pdf"));
+    let t = std::time::Instant::now();
+    let (st, v) = s.multipart(&format!("/public/careers/{slug}/jobs/{job}/apply"), None, form).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{v}");
+    assert!(t.elapsed() < std::time::Duration::from_secs(10), "{:?}", t.elapsed());
+    let (st, _) = s.call("GET", "/health", None, None).await;
+    assert_eq!(st, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn pasting_the_job_description_does_not_win_the_ranking() {
+    let s = start().await;
+    let (owner, _) = s.signup("Phi").await;
+    let job = make_job(&s, &owner).await;
+    let honest = resume_text("Ravi Honest", "ravi.h@example.com", "Backend engineer with 4 years of experience building APIs with Rust, PostgreSQL and Docker for a payments company in Bengaluru.");
+    let gamed = resume_text("Gita Gamed", "gita.g@example.com", &format!("Fresher. Skills: Rust PostgreSQL Docker Kubernetes AWS. {JD} {JD}"));
+    for (n, b) in [("h.txt", honest), ("g.txt", gamed)] {
+        s.multipart(&format!("/jobs/{job}/upload"), Some(&owner), Form::new().part("files", Part::bytes(b).file_name(n))).await;
+    }
+    let apps = s.ok("GET", &format!("/jobs/{job}/applications"), Some(&owner), None).await;
+    let score = |n: &str| apps.as_array().unwrap().iter().find(|a| a["name"] == n).unwrap_or_else(|| panic!("{n} not in {apps}")).clone();
+    let (h, g) = (score("Ravi Honest"), score("Gita Gamed"));
+    assert!(h["score"].as_f64() > g["score"].as_f64(), "honest {} vs gamed {}", h["score"], g["score"]);
+    assert!(g.to_string().contains("Check by eye"), "{g}");
+}
+
+#[tokio::test]
+async fn every_route_refuses_another_companys_ids() {
+    let s = start().await;
+    let (a, _) = s.signup("Chi").await;
+    let (b, _) = s.signup("Psi").await;
+    let job = make_job(&s, &a).await;
+    s.multipart(&format!("/jobs/{job}/upload"), Some(&a), Form::new().part("files", Part::bytes(resume_text("Sam Lee", "sam.lee@example.com", "Rust, PostgreSQL, Docker; 4 years of APIs.")).file_name("s.txt"))).await;
+    let app = s.ok("GET", &format!("/jobs/{job}/applications"), Some(&a), None).await[0].clone();
+    let (aid, cid) = (app["application_id"].as_str().unwrap().to_string(), app["candidate_id"].as_str().unwrap().to_string());
+    let fid = s.ok("GET", &format!("/candidates/{cid}"), Some(&a), None).await["files"][0]["id"].as_str().unwrap().to_string();
+    let tpl = s.ok("POST", "/templates", Some(&a), Some(json!({"name": "T", "subject": "Hi {{first_name}}", "body": "About {{job_title}}"}))).await["id"].as_str().unwrap().to_string();
+    let key = s.ok("POST", "/intake/keys", Some(&a), Some(json!({"name": "K", "job_id": job, "source": "api"}))).await["id"].as_str().unwrap().to_string();
+    let admin = add_user(&s, &a, "admin").await;
+    let admin_id = s.ok("GET", "/bootstrap", Some(&admin), None).await["user"]["id"].as_str().unwrap().to_string();
+    let iv = s.ok("POST", "/interviews", Some(&a), Some(json!({"application_id": aid, "title": "Call", "starts_at": chrono::Utc::now(), "duration_min": 30, "mode": "phone", "location": "", "interviewers": [], "observers": []}))).await;
+    let ivid = iv["interview"]["id"].as_str().unwrap().to_string();
+    let pid = iv["invites"][0]["participant_id"].as_str().unwrap().to_string();
+    let job_b = make_job(&s, &b).await;
+
+    let tries: Vec<(&str, String, Option<Value>)> = vec![
+        ("GET", format!("/jobs/{job}"), None),
+        ("PATCH", format!("/jobs/{job}"), Some(json!({"title": "Taken over"}))),
+        ("POST", format!("/jobs/{job}/rescore"), Some(json!({}))),
+        ("GET", format!("/jobs/{job}/applications"), None),
+        ("GET", format!("/jobs/{job}/export?format=csv"), None),
+        ("POST", format!("/jobs/{job_b}/applications"), Some(json!({"candidate_id": cid}))),
+        ("POST", format!("/applications/{aid}/draft"), Some(json!({"starter": "First contact"}))),
+        ("POST", format!("/applications/{aid}/draft"), Some(json!({"template_id": tpl}))),
+        ("PUT", format!("/templates/{tpl}"), Some(json!({"name": "X", "body": "x"}))),
+        ("GET", format!("/candidates/{cid}"), None),
+        ("GET", format!("/candidates/{cid}/files/{fid}"), None),
+        ("PATCH", format!("/users/{admin_id}"), Some(json!({"role": "viewer"}))),
+        ("PATCH", format!("/interviews/{ivid}"), Some(json!({"status": "cancelled"}))),
+        ("GET", format!("/interviews/{ivid}/calendar.ics"), None),
+        ("POST", format!("/interviews/{ivid}/participants/{pid}/link"), Some(json!({}))),
+        ("GET", format!("/interviews/{ivid}/scorecards"), None),
+        ("POST", "/interviews".to_string(), Some(json!({"application_id": aid, "title": "Mine now", "starts_at": chrono::Utc::now(), "mode": "phone"}))),
+        ("DELETE", format!("/intake/keys/{key}"), None),
+        ("DELETE", format!("/templates/{tpl}"), None),
+        ("DELETE", format!("/candidates/{cid}"), None),
+        ("DELETE", format!("/jobs/{job}"), None),
+    ];
+    for (m, p, body) in tries {
+        let (st, v) = s.call(m, &p, Some(&b), body).await;
+        assert!(matches!(st, StatusCode::NOT_FOUND | StatusCode::FORBIDDEN | StatusCode::BAD_REQUEST), "{m} {p} -> {st} {v}");
+    }
+    // And nothing of the first company changed.
+    assert_eq!(s.ok("GET", &format!("/jobs/{job}"), Some(&a), None).await["title"], "Backend Engineer");
+    s.ok("GET", &format!("/candidates/{cid}"), Some(&a), None).await;
+    s.ok("GET", &format!("/candidates/{cid}/files/{fid}"), Some(&a), None).await;
+    assert_eq!(s.ok("GET", "/bootstrap", Some(&admin), None).await["user"]["role"], "admin");
+    assert_eq!(s.ok("GET", &format!("/interviews/{ivid}"), Some(&a), None).await["interview"]["status"], "scheduled");
+    assert!(s.ok("GET", "/intake/keys", Some(&a), None).await.to_string().contains(&key));
+    assert!(s.ok("GET", "/templates", Some(&a), None).await.to_string().contains(&tpl));
+}

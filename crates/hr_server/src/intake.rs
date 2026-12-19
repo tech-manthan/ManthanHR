@@ -92,9 +92,21 @@ pub fn content_type_for(name: &str) -> &'static str {
 }
 
 /// Read a resume file's text off the async runtime (PDF parsing can be slow).
+/// Only a few files are read at once, and each gets a time limit, so a flood
+/// of slow files can't tie up every worker thread.
+static READERS: std::sync::LazyLock<tokio::sync::Semaphore> = std::sync::LazyLock::new(|| {
+    tokio::sync::Semaphore::new(std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).clamp(2, 8))
+});
+pub const READ_TIME_LIMIT: std::time::Duration = std::time::Duration::from_secs(45);
+
 pub async fn extract_text(filename: &str, bytes: Vec<u8>) -> anyhow::Result<String> {
     let ext = filename.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
-    tokio::task::spawn_blocking(move || hr_core::extract::extract_bytes(&bytes, &ext)).await?
+    let _turn = READERS.acquire().await?;
+    let job = tokio::task::spawn_blocking(move || hr_core::extract::extract_bytes(&bytes, &ext));
+    match tokio::time::timeout(READ_TIME_LIMIT, job).await {
+        Ok(r) => r?,
+        Err(_) => anyhow::bail!("reading this file took too long; try saving it again as a simpler PDF"),
+    }
 }
 
 /// Parse resume text into a candidate, using the company's extra skills.
@@ -113,6 +125,13 @@ pub async fn load_job(st: &AppState, org_id: Uuid, job_id: Uuid) -> ApiResult<Jo
 /// Store one person: merge with an existing record if it is the same person,
 /// attach the file, and add or rescore their application for the job.
 pub async fn ingest(st: &AppState, cx: &Context, item: &str, mut input: CandidateInput, file: Option<StoredFile>) -> ApiResult<ItemResult> {
+    // Fields from outside (forms, sheets, resumes) end up in mail links,
+    // calendar files and the AI's notes, so keep each one plain.
+    input.email = input.email.as_deref().and_then(hr_core::parse::clean_email);
+    input.name = hr_core::parse::clean_line(&input.name, 120);
+    if input.name.is_empty() { input.name = "Unknown".into(); }
+    input.phone = input.phone.as_deref().map(|p| p.chars().filter(|c| c.is_ascii_digit() || "+-() ".contains(*c)).take(30).collect::<String>()).filter(|p| !p.trim().is_empty());
+    input.location = input.location.as_deref().map(|l| hr_core::parse::clean_line(l, 120)).filter(|l| !l.is_empty());
     // Links are shown as clickable links in the apps, so keep only web links.
     input.profile_url = input.profile_url.as_deref().and_then(hr_core::parse::safe_link);
     input.links = input.links.iter().filter_map(|l| hr_core::parse::safe_link(l)).collect();
