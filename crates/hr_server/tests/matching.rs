@@ -39,6 +39,7 @@ async fn fake_embedder(seen: Arc<Mutex<Vec<String>>>, fail: Arc<Mutex<bool>>) ->
 
 #[tokio::test]
 async fn a_meaning_match_is_blended_in_and_resumes_are_redacted_first() {
+    let _serial = serial().await;
     let seen = Arc::new(Mutex::new(vec![]));
     let fail = Arc::new(Mutex::new(false));
     let url = fake_embedder(seen.clone(), fail.clone()).await;
@@ -102,6 +103,7 @@ async fn a_meaning_match_is_blended_in_and_resumes_are_redacted_first() {
 
 #[tokio::test]
 async fn talent_search_reads_plain_words_and_stays_in_the_company() {
+    let _serial = serial().await;
     let s = start().await;
     let (owner, _) = s.signup("Search").await;
     let (other, _) = s.signup("Elsewhere").await;

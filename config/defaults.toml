@@ -141,6 +141,7 @@ description = "How often connected inboxes are checked"
 [plans.enterprise]
 "interviews.live" = true
 "ai.agents" = true
+"branding.white_label" = true
 
 # ---- Phase 2 ----
 
@@ -329,3 +330,33 @@ kind = "feature"
 default = false
 admin_editable = true
 description = "Background checks through a verification partner, with the candidate's written consent"
+
+# ---- Subscription billing (hosted service) ----
+# Prices are in paise and cents a month. Create the matching plans in your
+# Razorpay and Stripe dashboards and put their ids here. Empty ids turn
+# that provider off for the plan. These are example prices to change.
+[billing.starter]
+name = "Starter"
+inr_month = 299900
+usd_month = 3900
+razorpay_plan_id = ""
+stripe_price_id = ""
+
+[billing.growth]
+name = "Growth"
+inr_month = 999900
+usd_month = 12900
+razorpay_plan_id = ""
+stripe_price_id = ""
+
+[flags."branding.white_label"]
+kind = "feature"
+default = false
+admin_editable = false
+description = "Your own logo and careers domain, without the ManthanHR name (set by plan)"
+
+[flags."integrations.hris"]
+kind = "feature"
+default = false
+admin_editable = true
+description = "Send hired people to Keka, Zoho People or Darwinbox, and bring departments and managers back"

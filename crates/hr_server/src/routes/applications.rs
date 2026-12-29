@@ -32,6 +32,7 @@ pub async fn set_stage(State(st): State<AppState>, me: CurrentUser, Path(id): Pa
     audit::log(&mut *tx, me.org_id, Some(me.id), "application.stage_changed", "application", Some(id.to_string()), json!({ "from": from, "to": b.stage })).await?;
     tx.commit().await?;
     crate::routes::referrals::on_stage(&st, &me, cand_id, job_id, &b.stage).await?;
+    crate::routes::hris::on_stage(&st, &me, id, &b.stage).await?;
     if me.flags.on("integrations.webhook") {
         worker::enqueue_webhook(&st, me.org_id, &me.flags.str("integrations.webhook_url"), "application.stage_changed",
             json!({ "application_id": id, "job_id": job_id, "candidate_id": cand_id, "from": from, "to": b.stage })).await?;

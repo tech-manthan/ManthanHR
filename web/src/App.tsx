@@ -3,7 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useSession } from './session';
 import { Loading, ErrorNote } from './components/ui';
 import Layout from './components/Layout';
-import { needsServerAddress } from './api';
+import { needsServerAddress, request } from './api';
 import { Login, Signup, ServerAddress } from './pages/Auth';
 import Dashboard from './pages/Dashboard';
 import Jobs from './pages/Jobs';
@@ -40,11 +40,23 @@ function Private({ children }: { children: React.ReactNode }) {
   const loc = useLocation();
   if (loading) return <Loading label="Opening ManthanHR" />;
   if (error && !boot) return <div className="page"><ErrorNote error={error} retry={refresh} /></div>;
-  if (!boot) return <Navigate to={`/login?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />;
+  if (!boot) return loc.pathname === '/' ? <DomainOrLogin /> : <Navigate to={`/login?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />;
   if (!boot.org.setup_complete && boot.user.role === 'owner' && loc.pathname !== '/setup' && !sessionStorage.getItem('manthanhr.skipSetup')) {
     return <Navigate to="/setup" replace />;
   }
   return <>{children}</>;
+}
+
+// A company's own careers address (such as careers.acme.com) opens its
+// careers page; anywhere else, the sign-in page.
+function DomainOrLogin() {
+  const [to, setTo] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    request<{ slug: string | null }>('GET', '/public/domain', undefined, { auth: false })
+      .then((r) => setTo(r.slug ? `/careers/${r.slug}` : '/login'))
+      .catch(() => setTo('/login'));
+  }, []);
+  return to ? <Navigate to={to} replace /> : <Loading />;
 }
 
 export default function App() {

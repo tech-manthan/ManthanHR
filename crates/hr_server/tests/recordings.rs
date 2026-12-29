@@ -21,6 +21,12 @@ struct Srv {
     st: hr_server::state::AppState,
 }
 
+/// These tests run background jobs, so they take turns (see common::serial).
+async fn serial() -> tokio::sync::MutexGuard<'static, ()> {
+    static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    LOCK.lock().await
+}
+
 async fn start() -> Srv { start_with(|_| {}).await }
 
 async fn start_with(change: impl FnOnce(&mut Settings)) -> Srv {
@@ -318,6 +324,7 @@ async fn whole_flow(s: &Srv) {
 
 #[tokio::test]
 async fn a_recording_becomes_adaptive_streams_played_by_signed_links() {
+    let _serial = serial().await;
     if !have_ffmpeg() { eprintln!("skipped: ffmpeg not installed"); return; }
     let s = start().await;
     whole_flow(&s).await;
@@ -328,6 +335,7 @@ async fn a_recording_becomes_adaptive_streams_played_by_signed_links() {
 
 #[tokio::test]
 async fn the_same_recording_flow_works_with_s3_style_storage() {
+    let _serial = serial().await;
     if !have_ffmpeg() || !s3_wanted() { eprintln!("skipped: needs ffmpeg and HR_TEST_S3_ENDPOINT"); return; }
     let s = start_with(s3_settings).await;
     whole_flow(&s).await;
@@ -336,6 +344,7 @@ async fn the_same_recording_flow_works_with_s3_style_storage() {
 /// Files made to trick a video reader into opening other files.
 #[tokio::test]
 async fn crafted_recordings_are_refused_safely() {
+    let _serial = serial().await;
     if !have_ffmpeg() { eprintln!("skipped: ffmpeg not installed"); return; }
     let s = start().await;
     let x = interview(&s).await;
@@ -386,6 +395,7 @@ async fn crafted_recordings_are_refused_safely() {
 
 #[tokio::test]
 async fn withdrawn_consent_stops_an_upload_and_other_companies_cant_upload() {
+    let _serial = serial().await;
     let s = start().await;
     let x = interview(&s).await;
     everyone_agrees(&s, &x).await;
@@ -421,6 +431,7 @@ fn livekit_webhook_token(secret: &str, key: &str, body: &[u8]) -> String {
 
 #[tokio::test]
 async fn livekits_webhook_must_be_signed_and_starts_the_encoding() {
+    let _serial = serial().await;
     if !have_ffmpeg() { eprintln!("skipped: ffmpeg not installed"); return; }
     let s = start().await;
     let x = interview(&s).await;

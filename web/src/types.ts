@@ -19,7 +19,7 @@ export interface Flag { key: string; value: any; default: any; company_value: an
 export interface Job {
   id: string; title: string; description: string; required_skills: string[]; nice_skills: string[];
   min_years: number | null; location: string | null; remote: boolean; employment_type: string; status: string;
-  on_careers_page: boolean; created_at: string; updated_at: string;
+  on_careers_page: boolean; created_at: string; updated_at: string; department?: string | null; hiring_manager?: string | null;
   applicants?: number; by_stage?: Record<string, number>;
 }
 export interface ScoreDetail { matched_required: string[]; missing_required: string[]; matched_nice: string[]; reasons: string[]; score?: number }

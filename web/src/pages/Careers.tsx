@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { api } from '../api';
+import { api, serverAddress } from '../api';
 import { Empty, ErrorNote, Loading, useLoad } from '../components/ui';
 import { initials } from '../util';
 
 interface PublicJob { id: string; title: string; description: string; location: string | null; remote: boolean; employment_type: string; min_years: number | null; skills: string[]; posted_at: string }
-interface Company { name: string; about?: string; brand_color: string; slug: string }
+interface Company { name: string; about?: string; brand_color: string; slug: string; logo_url?: string | null; hide_powered_by?: boolean }
 
 const TYPE: Record<string, string> = { full_time: 'Full time', part_time: 'Part time', contract: 'Contract', internship: 'Internship' };
 const where = (j: PublicJob) => [j.location, j.remote ? 'Remote' : null].filter(Boolean).join(' · ') || 'Location not listed';
@@ -22,11 +22,11 @@ function Frame({ company, children }: { company?: Company; children: React.React
   return (
     <div className="public">
       <div className="public-top"><div className="inner row">
-        {company && <Link to={`/careers/${company.slug}`} className="row gap8" style={{ color: 'inherit' }}><span className="av sm" style={{ background: company.brand_color, color: '#fff' }}>{initials(company.name)}</span><span className="strong">{company.name}</span></Link>}
+        {company && <Link to={`/careers/${company.slug}`} className="row gap8" style={{ color: 'inherit' }}>{company.logo_url ? <img src={`${serverAddress()}${company.logo_url}`} alt="" style={{ height: 28, maxWidth: 120, objectFit: 'contain' }} /> : <span className="av sm" style={{ background: company.brand_color, color: '#fff' }}>{initials(company.name)}</span>}<span className="strong">{company.name}</span></Link>}
         <span className="grow" /><span className="mu small">Careers</span>
       </div></div>
       <div className="public-body">{children}</div>
-      <p className="mu small" style={{ textAlign: 'center', paddingBottom: 24 }}>Hiring with ManthanHR</p>
+      {!company?.hide_powered_by && <p className="mu small" style={{ textAlign: 'center', paddingBottom: 24 }}>Hiring with ManthanHR</p>}
     </div>
   );
 }

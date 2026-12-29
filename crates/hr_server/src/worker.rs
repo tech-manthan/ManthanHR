@@ -53,6 +53,9 @@ pub async fn run(st: AppState) {
             if let Err(e) = crate::routes::agency::clear_stale(&st).await {
                 tracing::warn!(error = %e, "could not clear old agency sessions");
             }
+            if let Err(e) = crate::licence::apply(&st).await {
+                tracing::warn!(error = %e, "could not apply the licence");
+            }
             if let Err(e) = crate::routes::referrals::schedule(&st).await {
                 tracing::warn!(error = %e, "could not update referral bonuses");
             }
@@ -99,6 +102,10 @@ pub async fn run_one(st: &AppState) -> Result<bool> {
             None => Err(anyhow!("no posting id")),
         },
         "whatsapp_media" => crate::routes::whatsapp::fetch_media(st, &payload).await,
+        "hris_push" => match payload["application_id"].as_str().and_then(|v| v.parse().ok()) {
+            Some(id) => crate::routes::hris::push(st, id).await,
+            None => Err(anyhow!("no application id")),
+        },
         "semantic_score" => match org_id {
             Some(o) => crate::routes::matching::run_for_org(st, o).await,
             None => Err(anyhow!("no company")),

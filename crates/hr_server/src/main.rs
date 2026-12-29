@@ -11,6 +11,9 @@ Usage:
   hr-server worker                  run only the background worker
   hr-server migrate                 apply database changes and exit
   hr-server gen-key                 print a new HR_SECRET_KEY
+  hr-server licence keygen          print a new licence key pair (keep the private key secret)
+  hr-server licence sign <private-key> <licensee> <plan> <expires YYYY-MM-DD>
+                                    print a licence for a self-hosted customer
   hr-server flag <scope> <id> <key> <json-value>
                                     set a flag for a scope: platform (id ''), plan (plan name), org (company id), user
   hr-server flag-clear <scope> <id> <key>
@@ -50,6 +53,22 @@ async fn async_main() -> Result<()> {
         let mut k = [0u8; 32];
         rand::thread_rng().fill_bytes(&mut k);
         println!("{}", hex::encode(k));
+        return Ok(());
+    }
+    if cmd == "licence" {
+        match args.get(1).map(String::as_str) {
+            Some("keygen") => {
+                let (sk, pk) = hr_server::licence::keygen();
+                println!("private key (keep it secret, never on a customer's server): {sk}");
+                println!("public key (HR_LICENCE_PUBLIC_KEY on every server):        {pk}");
+            }
+            Some("sign") => {
+                let [_, _, sk, who, plan, expires] = args.as_slice() else { bail!("usage: hr-server licence sign <private-key> <licensee> <plan> <expires YYYY-MM-DD>") };
+                let l = hr_server::licence::Licence { licensee: who.clone(), plan: plan.clone(), expires: expires.parse()?, issued: chrono::Utc::now().date_naive() };
+                println!("{}", hr_server::licence::sign(sk, &l)?);
+            }
+            _ => bail!("usage: hr-server licence keygen | licence sign ..."),
+        }
         return Ok(());
     }
     let mut settings = Settings::load(config.as_deref())?;

@@ -123,6 +123,7 @@ async fn callback(s: &Srv, c: &Client, q: &str) -> String {
 
 #[tokio::test]
 async fn gmail_connects_by_sign_in_and_reads_new_mail_once() {
+    let _serial = serial().await;
     let (s, f, c) = setup().await;
     let (owner, _) = s.signup("MailCo").await;
     let job = make_job(&s, &owner).await;
@@ -193,6 +194,7 @@ async fn gmail_connects_by_sign_in_and_reads_new_mail_once() {
 
 #[tokio::test]
 async fn outlook_reads_a_named_folder_and_keeps_the_newest_token() {
+    let _serial = serial().await;
     let (s, f, c) = setup().await;
     let (owner, _) = s.signup("OutCo").await;
     let job = make_job(&s, &owner).await;
@@ -228,6 +230,7 @@ async fn outlook_reads_a_named_folder_and_keeps_the_newest_token() {
 
 #[tokio::test]
 async fn sign_in_is_hidden_until_the_server_is_set_up_and_needs_an_admin() {
+    let _serial = serial().await;
     let s = start().await;
     let (owner, _) = s.signup("NoSetup").await;
     assert_eq!(s.ok("GET", "/intake/mail-signin/providers", Some(&owner), None).await, json!({"gmail": false, "outlook": false}));

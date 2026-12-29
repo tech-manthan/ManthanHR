@@ -18,6 +18,7 @@ fn token_of(link: &Value) -> String { link.as_str().unwrap().split('#').nth(1).u
 
 #[tokio::test]
 async fn candidates_follow_their_applications_and_ask_about_their_data() {
+    let _serial = serial().await;
     let s = start().await;
     let (owner, slug) = s.signup("Self Service").await;
     let job = make_job(&s, &owner).await;
@@ -75,6 +76,7 @@ async fn candidates_follow_their_applications_and_ask_about_their_data() {
 
 #[tokio::test]
 async fn candidates_pick_an_interview_time() {
+    let _serial = serial().await;
     let s = start().await;
     let (owner, _) = s.signup("Booking").await;
     let job = make_job(&s, &owner).await;
@@ -108,6 +110,7 @@ async fn candidates_pick_an_interview_time() {
 
 #[tokio::test]
 async fn tests_are_marked_and_reviewed() {
+    let _serial = serial().await;
     let s = start().await;
     let (owner, _) = s.signup("Tests").await;
     let job = make_job(&s, &owner).await;
@@ -149,6 +152,7 @@ async fn tests_are_marked_and_reviewed() {
 
 #[tokio::test]
 async fn references_and_background_checks() {
+    let _serial = serial().await;
     let app_srv = Router::new().route("/bgv", post(|Json(b): Json<Value>| async move {
         assert!(b["consent"].as_str().unwrap().len() > 4);
         Json(json!({"id": "AB-1"}))

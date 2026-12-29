@@ -126,4 +126,12 @@ pub async fn drain_worker(s: &Srv) {
     }
 }
 
+/// Tests that run background jobs take turns: every test server shares one
+/// database and one job queue, so a test running jobs could otherwise pick
+/// up another test's job with the wrong settings.
+pub async fn serial() -> tokio::sync::MutexGuard<'static, ()> {
+    static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    LOCK.lock().await
+}
+
 pub fn uniq() -> String { uuid::Uuid::new_v4().simple().to_string()[..10].to_string() }

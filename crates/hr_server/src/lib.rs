@@ -10,6 +10,7 @@ pub mod db;
 pub mod error;
 pub mod flags;
 pub mod intake;
+pub mod licence;
 pub mod limit;
 pub mod livekit;
 pub mod mailoauth;

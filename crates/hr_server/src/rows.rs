@@ -48,6 +48,8 @@ pub struct JobRow {
     pub created_by: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    pub department: Option<String>,
+    pub hiring_manager: Option<String>,
 }
 
 impl JobRow {
@@ -89,7 +91,7 @@ pub struct CandidateRow {
 }
 
 pub const CANDIDATE_COLS: &str = "id, org_id, name, email, phone, location, years_experience, skills, resume_text, profile_url, links, open_to_work, consent, consent_at, source, notes, created_at, updated_at";
-pub const JOB_COLS: &str = "id, org_id, title, description, required_skills, nice_skills, min_years, location, remote, employment_type, status, on_careers_page, created_by, created_at, updated_at";
+pub const JOB_COLS: &str = "id, org_id, title, description, required_skills, nice_skills, min_years, location, remote, employment_type, status, on_careers_page, created_by, created_at, updated_at, department, hiring_manager";
 pub const ORG_COLS: &str = "id, name, slug, plan, privacy_email, retention_days, consent_text, brand_color, about, setup_complete, created_at";
 pub const USER_COLS: &str = "id, org_id, email, name, role, active, created_at";
 

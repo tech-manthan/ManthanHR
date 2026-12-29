@@ -35,6 +35,7 @@ pub struct FlagDef {
 pub struct FlagDefaults {
     pub defs: BTreeMap<String, FlagDef>,
     pub plans: HashMap<String, HashMap<String, Value>>,
+    pub billing: std::collections::BTreeMap<String, BillingPlan>,
 }
 
 #[derive(Deserialize)]
@@ -43,6 +44,23 @@ struct RawFile {
     flags: BTreeMap<String, RawFlag>,
     #[serde(default)]
     plans: HashMap<String, HashMap<String, toml::Value>>,
+    #[serde(default)]
+    billing: std::collections::BTreeMap<String, BillingPlan>,
+}
+
+/// A plan the hosted service sells, with its prices and the payment
+/// providers' own ids for it.
+#[derive(Deserialize, Debug, Clone, serde::Serialize, Default)]
+pub struct BillingPlan {
+    pub name: String,
+    #[serde(default)]
+    pub inr_month: i64,
+    #[serde(default)]
+    pub usd_month: i64,
+    #[serde(default)]
+    pub razorpay_plan_id: String,
+    #[serde(default)]
+    pub stripe_price_id: String,
 }
 
 #[derive(Deserialize)]
@@ -68,6 +86,7 @@ impl FlagDefaults {
     pub fn parse(raw: &str) -> Result<FlagDefaults> {
         let f: RawFile = toml::from_str(raw).context("parsing flag defaults")?;
         let mut out = FlagDefaults::default();
+        out.billing = f.billing.clone();
         for (k, r) in f.flags {
             let default = to_json(r.default);
             if r.kind == FlagKind::Feature && !default.is_boolean() {

@@ -152,6 +152,7 @@ function JobDetail({ job, onChange }: { job: Job; onChange: () => void }) {
         {tab === 'desc' && (editable ? <>
           <label className="f">Job title<input value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} /></label>
           <label className="f">Job description<textarea rows={14} value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} /></label>
+          {flag('integrations.hris') && <HrisFields job={job} onChange={onChange} />}
           <div className="row wrap">
             <button className="btn" disabled={busy} onClick={saveScoring}>Save changes</button>
             <span className="grow" />
@@ -199,5 +200,20 @@ function JobDetail({ job, onChange }: { job: Job; onChange: () => void }) {
         body={<p>This removes the job and its applications. The candidates stay in your talent pool. This can't be undone.</p>}
         onYes={async () => { await api.del(`/jobs/${job.id}`); toast('Job deleted'); onChange(); nav('/jobs'); }} />}
     </section>
+  );
+}
+
+function HrisFields({ job, onChange }: { job: Job; onChange: () => void }) {
+  const dir = useLoad(() => api.get<{ departments: string[]; managers: { name: string; email: string | null }[] }>('/hris/directory').catch(() => ({ departments: [], managers: [] })), []);
+  const [f, setF] = useState({ department: job.department || '', hiring_manager: job.hiring_manager || '' });
+  const { run, busy } = useAction();
+  return (
+    <div className="row wrap">
+      <label className="f grow">Department<input list="hr-departments" value={f.department} onChange={(e) => setF({ ...f, department: e.target.value })} /></label>
+      <label className="f grow">Hiring manager<input list="hr-managers" value={f.hiring_manager} onChange={(e) => setF({ ...f, hiring_manager: e.target.value })} /></label>
+      <datalist id="hr-departments">{(dir.data?.departments || []).map((d) => <option key={d} value={d} />)}</datalist>
+      <datalist id="hr-managers">{(dir.data?.managers || []).map((m) => <option key={m.name} value={m.name} />)}</datalist>
+      <button className="btn s sm" style={{ alignSelf: 'flex-end' }} disabled={busy} onClick={() => run(async () => { await api.patch(`/jobs/${job.id}`, { department: f.department || null, hiring_manager: f.hiring_manager || null }); onChange(); }, 'Saved')}>Save</button>
+    </div>
   );
 }

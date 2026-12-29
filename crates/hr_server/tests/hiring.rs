@@ -23,6 +23,7 @@ async fn user_id(s: &Srv, tok: &str) -> String {
 
 #[tokio::test]
 async fn reports_add_up() {
+    let _serial = serial().await;
     let s = start().await;
     let (owner, _) = s.signup("Reports").await;
     let job = make_job(&s, &owner).await;
@@ -67,6 +68,7 @@ struct Esign { docs: Vec<Value> }
 
 #[tokio::test]
 async fn approvals_and_offers() {
+    let _serial = serial().await;
     let fake: Arc<Mutex<Esign>> = Default::default();
     let app = Router::new().route("/sign", post(|AxState(f): AxState<Arc<Mutex<Esign>>>, Json(b): Json<Value>| async move {
         f.lock().unwrap().docs.push(b);
@@ -171,6 +173,7 @@ async fn approvals_and_offers() {
 
 #[tokio::test]
 async fn referrals_credit_new_people_and_track_the_bonus() {
+    let _serial = serial().await;
     let s = start().await;
     let (owner, slug) = s.signup("Referrals").await;
     let job = make_job(&s, &owner).await;

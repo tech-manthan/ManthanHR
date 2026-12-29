@@ -3,13 +3,16 @@ pub mod ai;
 pub mod analytics;
 pub mod approvals;
 pub mod assessments;
-pub mod boards;
 pub mod applications;
 pub mod auth;
+pub mod billing;
+pub mod boards;
+pub mod branding;
 pub mod candidates;
 pub mod checks;
 pub mod export;
 pub mod flags;
+pub mod hris;
 pub mod hooks;
 pub mod intake;
 pub mod interviews;
@@ -168,6 +171,19 @@ pub fn api() -> Router<AppState> {
         .route("/public/reference", post(checks::public_reference))
         .route("/public/reference/answer", post(checks::public_answer))
         .route("/public/checks/callback", post(checks::callback))
+        .route("/billing", get(billing::overview))
+        .route("/billing/checkout", post(billing::checkout))
+        .route("/billing/cancel", post(billing::cancel))
+        .route("/public/billing/razorpay", post(billing::razorpay_webhook))
+        .route("/public/billing/stripe", post(billing::stripe_webhook))
+        .route("/licence", get(licence_status))
+        .route("/branding", get(branding::get).put(branding::put))
+        .route("/public/logo/{slug}", get(branding::logo))
+        .route("/public/domain", get(branding::by_host))
+        .route("/public/domain-check", get(branding::domain_check))
+        .route("/hris", get(hris::get).put(hris::put).delete(hris::delete))
+        .route("/hris/sync", post(hris::sync))
+        .route("/hris/directory", get(hris::directory))
         .route("/agency/join", post(agency::join))
         .route("/agency/login", post(agency::login))
         .route("/agency/logout", post(agency::logout))
@@ -196,6 +212,7 @@ pub fn api() -> Router<AppState> {
             .route("/agency/jobs/{id}/submit", post(agency::submit))
             .route("/referrals/refer", post(referrals::refer))
             .route("/public/me/resume", post(selfservice::new_resume))
+            .route("/branding/logo", post(branding::upload_logo))
             .layer(DefaultBodyLimit::max(52 * 1024 * 1024)))
         .merge(Router::new()
             .route("/agent/sessions/{room}/notes", post(ai::agent_note))
@@ -203,6 +220,18 @@ pub fn api() -> Router<AppState> {
         .fallback(|| async { crate::error::ApiError::not_found("API route") })
 }
 
+
+/// Whether this self-hosted server's licence is valid, and until when.
+async fn licence_status(axum::extract::State(st): axum::extract::State<crate::state::AppState>, me: crate::auth::CurrentUser) -> crate::error::ApiResult<Json<serde_json::Value>> {
+    me.require(crate::auth::Role::Admin)?;
+    Ok(Json(match crate::licence::status(&st.settings) {
+        crate::licence::Status::None => json!({ "state": "none", "required": st.settings.licence_required }),
+        crate::licence::Status::Valid(l) => json!({ "state": "valid", "licensee": l.licensee, "plan": l.plan, "expires": l.expires,
+            "days_left": (l.expires - chrono::Utc::now().date_naive()).num_days() }),
+        crate::licence::Status::Expired(l) => json!({ "state": "expired", "licensee": l.licensee, "plan": l.plan, "expires": l.expires }),
+        crate::licence::Status::Invalid(why) => json!({ "state": "invalid", "why": why }),
+    }))
+}
 
 /// Hold the company's row for the rest of this transaction, so two requests
 /// that check a limit (open jobs, team size, owners) can't both pass at once.

@@ -61,6 +61,7 @@ async fn on(s: &Srv, owner: &str, flag: &str) {
 
 #[tokio::test]
 async fn job_feeds_and_posting_to_a_board() {
+    let _serial = serial().await;
     let f: Shared = Default::default();
     let fake_url = fake(f.clone()).await;
     let s = start().await;
@@ -153,6 +154,7 @@ fn sign(secret: &str, body: &[u8]) -> String {
 
 #[tokio::test]
 async fn whatsapp_needs_agreement_and_checks_meta_signatures() {
+    let _serial = serial().await;
     let f: Shared = Default::default();
     let fake_url = fake(f.clone()).await;
     let s = start_with(|c| c.whatsapp_api_url = format!("{fake_url}/wa")).await;
@@ -258,6 +260,7 @@ fn rand_digits() -> String {
 
 #[tokio::test]
 async fn agencies_see_only_their_own_work() {
+    let _serial = serial().await;
     let s = start().await;
     let (owner, slug) = s.signup("Agency Co").await;
     let job = make_job(&s, &owner).await;

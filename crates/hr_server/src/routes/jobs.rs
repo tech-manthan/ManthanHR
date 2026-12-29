@@ -115,6 +115,9 @@ pub struct JobPatch {
     pub employment_type: Option<String>,
     pub status: Option<String>,
     pub on_careers_page: Option<bool>,
+    /// For the hand-over to an HR system.
+    pub department: Option<Option<String>>,
+    pub hiring_manager: Option<Option<String>>,
 }
 
 pub async fn patch(State(st): State<AppState>, me: CurrentUser, Path(id): Path<Uuid>, Json(p): Json<JobPatch>) -> ApiResult<Json<JobRow>> {
@@ -160,6 +163,12 @@ pub async fn patch(State(st): State<AppState>, me: CurrentUser, Path(id): Path<U
     .bind(p.on_careers_page.unwrap_or(cur.on_careers_page))
     .fetch_one(&mut *tx)
     .await?;
+    for (col, v) in [("department", &p.department), ("hiring_manager", &p.hiring_manager)] {
+        if let Some(v) = v {
+            let v = v.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(|s| s.chars().take(200).collect::<String>());
+            sqlx::query(&format!("UPDATE jobs SET {col}=$3 WHERE id=$1 AND org_id=$2")).bind(id).bind(me.org_id).bind(v).execute(&mut *tx).await?;
+        }
+    }
     tx.commit().await?;
     audit::log(&st.pool, me.org_id, Some(me.id), "job.updated", "job", Some(id.to_string()), json!({ "rescored": scoring_changed })).await?;
     if scoring_changed {

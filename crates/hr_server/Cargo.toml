@@ -27,6 +27,8 @@ rand = "0.8"
 base64 = "0.22"
 sha2 = "0.10"
 hmac = "0.12"
+sha1 = "0.10"
+ed25519-dalek = { version = "2", features = ["rand_core"] }
 hex = "0.4"
 toml = "0.8"
 tracing = "0.1"

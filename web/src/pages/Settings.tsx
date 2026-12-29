@@ -6,6 +6,7 @@ import { WhatsAppSettings } from '../components/WhatsApp';
 import { BoardAccounts } from '../components/JobBoards';
 import { OfferSettings } from '../components/Offers';
 import { BgvSettings } from '../components/CandidateExtras';
+import { BrandingSettings, HrisSettings } from '../components/Business';
 import type { Org } from '../types';
 
 export default function Settings() {
@@ -19,6 +20,8 @@ export default function Settings() {
       {can('admin') && <BoardAccounts />}
       {can('admin') && <OfferSettings />}
       {can('admin') && <BgvSettings />}
+      {can('admin') && <BrandingSettings />}
+      {can('admin') && <HrisSettings />}
     </main>
   );
 }

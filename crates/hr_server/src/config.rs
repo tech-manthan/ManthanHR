@@ -117,6 +117,24 @@ pub struct Settings {
     pub graph_api_url: String,
     /// Meta's Graph API for WhatsApp Business. Changed only by tests.
     pub whatsapp_api_url: String,
+    // Subscription billing for the hosted service. Empty keys turn a
+    // provider off. Prices and the providers' plan ids are in
+    // config/defaults.toml under [billing].
+    pub razorpay_key_id: String,
+    pub razorpay_key_secret: String,
+    pub razorpay_webhook_secret: String,
+    pub razorpay_api_url: String,
+    pub stripe_secret_key: String,
+    pub stripe_webhook_secret: String,
+    pub stripe_api_url: String,
+    /// The plan a company drops to when its subscription ends.
+    pub lapsed_plan: String,
+    /// A signed licence for a self-hosted server, and the public key that
+    /// checks it (base64). See `hr-server licence`.
+    pub licence_key: String,
+    pub licence_public_key: String,
+    /// Refuse paid plans unless a valid licence is present.
+    pub licence_required: bool,
 }
 
 impl Default for Settings {
@@ -171,6 +189,17 @@ impl Default for Settings {
             microsoft_login_url: "https://login.microsoftonline.com".into(),
             graph_api_url: "https://graph.microsoft.com".into(),
             whatsapp_api_url: "https://graph.facebook.com/v21.0".into(),
+            razorpay_key_id: String::new(),
+            razorpay_key_secret: String::new(),
+            razorpay_webhook_secret: String::new(),
+            razorpay_api_url: "https://api.razorpay.com/v1".into(),
+            stripe_secret_key: String::new(),
+            stripe_webhook_secret: String::new(),
+            stripe_api_url: "https://api.stripe.com/v1".into(),
+            lapsed_plan: "trial".into(),
+            licence_key: String::new(),
+            licence_public_key: String::new(),
+            licence_required: false,
         }
     }
 }
@@ -199,6 +228,15 @@ impl Settings {
             s.open_signup = v == "true" || v == "1" || s.signup_first_only;
         }
         if let Some(v) = env("HR_AGENT_SECRET") { s.agent_secret = v; }
+        if let Some(v) = env("HR_RAZORPAY_KEY_ID") { s.razorpay_key_id = v; }
+        if let Some(v) = env("HR_RAZORPAY_KEY_SECRET") { s.razorpay_key_secret = v; }
+        if let Some(v) = env("HR_RAZORPAY_WEBHOOK_SECRET") { s.razorpay_webhook_secret = v; }
+        if let Some(v) = env("HR_STRIPE_SECRET_KEY") { s.stripe_secret_key = v; }
+        if let Some(v) = env("HR_STRIPE_WEBHOOK_SECRET") { s.stripe_webhook_secret = v; }
+        if let Some(v) = env("HR_LAPSED_PLAN") { s.lapsed_plan = v; }
+        if let Some(v) = env("HR_LICENCE_KEY") { s.licence_key = v; }
+        if let Some(v) = env("HR_LICENCE_PUBLIC_KEY") { s.licence_public_key = v; }
+        if let Some(v) = env("HR_LICENCE_REQUIRED") { s.licence_required = v == "true" || v == "1"; }
         if let Some(v) = env("LIVEKIT_URL") { s.livekit_url = v; }
         if let Some(v) = env("LIVEKIT_API_KEY") { s.livekit_api_key = v; }
         if let Some(v) = env("LIVEKIT_API_SECRET") { s.livekit_api_secret = v; }

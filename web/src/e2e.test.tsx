@@ -89,6 +89,7 @@ run('every screen against a real server', () => {
     await call('PUT', '/flags/approvals.offers', s.token, { value: false });
     const sent = await call('POST', `/offers/${off.id}/send`, s.token);
     seed.offerToken = String(sent.link).split('#')[1];
+    await call('PUT', '/flags/integrations.hris', s.token, { value: true });
     for (const f of ['candidates.self_service', 'interviews.self_booking', 'assessments.tests', 'checks.references', 'checks.background']) await call('PUT', `/flags/${f}`, s.token, { value: true });
     seed.meToken = String((await call('POST', `/candidates/${seed.cand}/self-service-link`, s.token)).link).split('#')[1];
     const when = new Date(Date.now() + 3 * 86400000).toISOString();
@@ -130,6 +131,8 @@ run('every screen against a real server', () => {
     ['offer on the candidate page', () => `/candidates/${seed.cand}`, /Offer letter[\s\S]*welcome aboard/],
     ['settings for offers', () => '/settings', /Offer letters[\s\S]*E-signature service[\s\S]*Background checks/],
     ['tests', () => '/tests', /Backend basics/],
+    ['settings for brand and HR system', () => '/settings', /Your brand[\s\S]*HR system/],
+    ['job with HR fields', () => `/jobs/${seed.job}`, /Department[\s\S]*Hiring manager/],
     ['candidate requests', () => '/data-requests', /A copy of their data/],
     ['candidate page extras', () => `/candidates/${seed.cand}`, /Let them pick a time[\s\S]*Tests[\s\S]*References and checks[\s\S]*Their own page/],
     ['setup', () => '/setup', /company/i],

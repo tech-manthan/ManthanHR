@@ -23,6 +23,18 @@ async fn org_by_slug(st: &AppState, slug: &str) -> ApiResult<(OrgRow, flags::Res
     Ok((org, f))
 }
 
+/// The company as its careers page shows it, with its own logo and
+/// without the ManthanHR name when its plan allows white-label.
+async fn company_json(st: &AppState, org: &OrgRow, f: &flags::Resolved) -> ApiResult<Value> {
+    let (logo, hide): (Option<String>, bool) = sqlx::query_as("SELECT logo_key, hide_powered_by FROM orgs WHERE id=$1").bind(org.id).fetch_one(&st.pool).await?;
+    let wl = f.on("branding.white_label");
+    Ok(json!({
+        "name": org.name, "about": org.about, "brand_color": org.brand_color, "slug": org.slug,
+        "logo_url": (wl && logo.is_some()).then(|| format!("/api/v1/public/logo/{}", org.slug)),
+        "hide_powered_by": wl && hide,
+    }))
+}
+
 fn public_job(j: &JobRow) -> Value {
     json!({
         "id": j.id, "title": j.title, "description": j.description, "location": j.location, "remote": j.remote,
@@ -36,19 +48,19 @@ async fn open_jobs(st: &AppState, org_id: Uuid) -> ApiResult<Vec<JobRow>> {
 }
 
 pub async fn careers(State(st): State<AppState>, Path(slug): Path<String>) -> ApiResult<Json<Value>> {
-    let (org, _) = org_by_slug(&st, &slug).await?;
+    let (org, f) = org_by_slug(&st, &slug).await?;
     let jobs = open_jobs(&st, org.id).await?;
     Ok(Json(json!({
-        "company": { "name": org.name, "about": org.about, "brand_color": org.brand_color, "slug": org.slug },
+        "company": company_json(&st, &org, &f).await?,
         "jobs": jobs.iter().map(public_job).collect::<Vec<_>>(),
     })))
 }
 
 pub async fn careers_job(State(st): State<AppState>, Path((slug, job_id)): Path<(String, Uuid)>) -> ApiResult<Json<Value>> {
-    let (org, _) = org_by_slug(&st, &slug).await?;
+    let (org, f) = org_by_slug(&st, &slug).await?;
     let job = open_jobs(&st, org.id).await?.into_iter().find(|j| j.id == job_id).ok_or_else(|| ApiError::not_found("Job"))?;
     Ok(Json(json!({
-        "company": { "name": org.name, "brand_color": org.brand_color, "slug": org.slug },
+        "company": company_json(&st, &org, &f).await?,
         "job": public_job(&job),
         "schema_org": super::boards::json_ld(&st, &org, &job),
         "whatsapp": crate::flags::resolve(&st.pool, &st.flags, org.id, &org.plan, None).await?.on("outreach.whatsapp"),

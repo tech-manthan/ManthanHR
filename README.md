@@ -231,6 +231,41 @@ it uses.
   adapter), records how the candidate gave written consent, and picks the
   checks. The partner's signed callback sets the result; ManthanHR keeps
   only its status, summary and report link.
+- **Subscription billing** for the hosted service, through Razorpay
+  (India) and Stripe (elsewhere). The owner picks a plan on the Plan page
+  and pays on Razorpay's or Stripe's own page; ManthanHR never sees card
+  details. The providers' signed webhooks (`/api/v1/public/billing/razorpay`
+  and `/api/v1/public/billing/stripe`) move the company onto the plan, and
+  back to the lapsed plan (`HR_LAPSED_PLAN`, default trial) when it ends;
+  each event counts once. Set prices and the providers' plan ids under
+  `[billing]` in `config/defaults.toml` and the keys in
+  `HR_RAZORPAY_KEY_ID`, `HR_RAZORPAY_KEY_SECRET`,
+  `HR_RAZORPAY_WEBHOOK_SECRET`, `HR_STRIPE_SECRET_KEY` and
+  `HR_STRIPE_WEBHOOK_SECRET`. With no keys, billing is off. The example
+  prices are placeholders to change.
+- **Licences for self-hosted servers.** `hr-server licence keygen` makes a
+  key pair; keep the private key yourself and give servers the public key
+  (`HR_LICENCE_PUBLIC_KEY`). `hr-server licence sign <private-key>
+  <customer> <plan> <expires>` makes a licence for a customer
+  (`HR_LICENCE_KEY`). A valid licence puts every company on that server
+  on its plan; with `HR_LICENCE_REQUIRED=true`, a missing or expired one
+  puts them on the lapsed plan. The Plan page shows when it ends. Like any
+  software a customer runs itself, someone who edits the code can remove
+  the check; it keeps honest customers on the plan they paid for.
+- **White-label** (`branding.white_label`, on the Enterprise plan): the
+  company's own logo (PNG, JPEG or WebP, checked by its bytes; SVG isn't
+  taken), its own careers address such as careers.acme.com, and no
+  "Hiring with ManthanHR" on its careers pages. For a careers address, the
+  company adds a CNAME to the server, and the web front gets a certificate
+  on demand after asking `/api/v1/public/domain-check?domain=...`, which
+  says yes only for addresses a company has set (Caddy's `on_demand_tls`
+  `ask` works with it).
+- **HR systems** (`integrations.hris`, off). Connect Keka, Zoho People,
+  Darwinbox or a webhook. A move to Hired sends the person, the job's
+  department and hiring manager, and the accepted offer's joining date and
+  pay; Bring in departments fills the job form's pick lists. Each system
+  needs the company's own API access, and a small adapter (an n8n workflow
+  is enough) turns ManthanHR's one JSON format into that system's API.
 
 ### Not built yet
 
@@ -390,6 +425,8 @@ The tests run the real server against the `hr_test` database. They cover:
   and referrals (`tests/hiring.rs`)
 - the candidate's own page, data requests, picking a time, tests,
   references and background checks (`tests/candidate_side.rs`)
+- billing against stand-ins for Razorpay and Stripe, licences,
+  white-label and the HR system hand-over (`tests/business.rs`)
 - row-level security (`tests/row_security.rs`), Gmail and Outlook sign-in
   against stand-ins for Google and Microsoft (`tests/mail_signin.rs`), and
   the meaning match and talent search (`tests/matching.rs`)
