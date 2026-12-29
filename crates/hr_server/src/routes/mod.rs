@@ -7,8 +7,11 @@ pub mod applications;
 pub mod auth;
 pub mod billing;
 pub mod boards;
+pub mod calendar;
 pub mod branding;
+pub mod campaigns;
 pub mod candidates;
+pub mod careers_page;
 pub mod checks;
 pub mod export;
 pub mod flags;
@@ -46,6 +49,17 @@ pub fn api() -> Router<AppState> {
         .route("/auth/login", post(auth::login))
         .route("/auth/logout", post(auth::logout))
         .route("/auth/password", post(auth::change_password))
+        .route("/careers-page", get(careers_page::get_page).put(careers_page::put_page))
+        .route("/jobs/{id}/talent-pool", get(campaigns::talent_pool))
+        .route("/jobs/{id}/campaigns", get(campaigns::list).post(campaigns::create))
+        .route("/campaigns/{id}", get(campaigns::show))
+        .route("/campaigns/{id}/people/{cid}", axum::routing::put(campaigns::mark))
+        .route("/public/me/other-jobs", post(selfservice::other_jobs))
+        .route("/jobs/{id}/questions", get(careers_page::get_job_questions).put(careers_page::put_job_questions))
+        .route("/calendar", get(calendar::mine).delete(calendar::disconnect))
+        .route("/calendar/connect", post(calendar::start))
+        .route("/calendar/busy", post(calendar::busy))
+        .route("/public/calendar-signin/callback", get(calendar::callback))
         .route("/auth/two-step", get(twostep::status))
         .route("/auth/two-step/verify", post(twostep::verify))
         .route("/auth/two-step/setup", post(twostep::setup))

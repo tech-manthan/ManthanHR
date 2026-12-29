@@ -294,12 +294,38 @@ it uses.
   code when signing in, and sends people to the web or desktop app to set
   it up.
 
+- **Interviewers' calendars** (`interviews.calendar_sync`, on). Each person
+  can connect their own Google Calendar or Outlook in Settings. ManthanHR
+  asks only for free and busy times (`calendar.freebusy` from Google,
+  `Calendars.ReadBasic` from Microsoft) and never sees meeting names or
+  guests. Times offered to a candidate skip anyone's busy times, and the
+  pick is checked again when the candidate chooses. It uses the same
+  Google and Microsoft app as mail sign-in; add
+  `<public_url>/api/v1/public/calendar-signin/callback` as a second
+  redirect address, and for Google turn on the Calendar API.
+- **Careers page builder** (`careers.builder`, on). Under Careers page, a
+  company builds its jobs page from blocks (heading, text, list, numbers,
+  quote, a YouTube or Vimeo link, and where the open jobs go) and adds up
+  to ten questions to the apply form (short or long answer, yes or no, or
+  pick one), for every job or for one job. Answers show on the candidate's
+  page. Everything is shown as plain text, so nothing typed can run as code.
+- **Talent pool emails** (`talent.campaigns`, on). On a job's Talent pool
+  tab, HR sees past applicants who fit it and agreed to be kept on file,
+  picks some, and gets one drafted email each with a link to the job. HR
+  sends each from their own email and marks it sent; ManthanHR never
+  sends them. People who said on their own page not to hear about other
+  jobs, people already hired, and people emailed in the last 30 days
+  (`talent.campaign_gap_days`) are left out.
+- **Approvals on the phone.** The phone app has an Approvals tab, so hiring
+  managers can approve or turn down jobs and offers on the go.
+
 ### Not built yet
 
-- Calendar sync with Google Calendar or Outlook (reading free and busy
-  times, and putting interviews on interviewers' calendars). Interview
-  times are picked from ManthanHR's own interviews only.
-- Hindi for the team's own screens, and other Indian languages.
+- Putting interviews on interviewers' calendars (calendar sync reads busy
+  times only), and automatic reminders to candidates, since ManthanHR
+  doesn't message candidates by itself.
+- Hindi for the team's own screens and emails, other Indian languages, and
+  the AI interviewer speaking Hindi.
 
 - A test of call recording with a real LiveKit Egress recorder. The code
   for it is built and tested against LiveKit's documented API with stand-ins;
@@ -461,6 +487,9 @@ The tests run the real server against the `hr_test` database. They cover:
   white-label and the HR system hand-over (`tests/business.rs`)
 - scanned resumes read by text recognition (`tests/scans.rs`, needs
   tesseract and pdftoppm) and two-step sign-in (`tests/two_step.rs`)
+- calendars against stand-ins for Google and Microsoft
+  (`tests/calendars.rs`), the careers page builder
+  (`tests/careers_builder.rs`) and talent pool emails (`tests/campaigns.rs`)
 - row-level security (`tests/row_security.rs`), Gmail and Outlook sign-in
   against stand-ins for Google and Microsoft (`tests/mail_signin.rs`), and
   the meaning match and talent search (`tests/matching.rs`)

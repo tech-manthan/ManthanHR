@@ -28,7 +28,7 @@ function useData<T>(path: string, token: string) {
   return { d, err, setErr, reload: load };
 }
 
-interface Me { name: string; company: string; privacy_email: string; applications: { id: string; job: string; status: string; applied_at: string }[]; interviews: { id: string; title: string; starts_at: string; duration_min: number; mode: string; location: string }[]; booking_waiting: { title: string }[]; tests_waiting: { name: string; until: string }[]; requests: { kind: string; status: string; reply: string; at: string }[] }
+interface Me { name: string; company: string; privacy_email: string; other_jobs?: boolean; applications: { id: string; job: string; status: string; applied_at: string }[]; interviews: { id: string; title: string; starts_at: string; duration_min: number; mode: string; location: string }[]; booking_waiting: { title: string }[]; tests_waiting: { name: string; until: string }[]; requests: { kind: string; status: string; reply: string; at: string }[] }
 const KINDS = ['delete', 'export', 'correct', 'reschedule', 'other'];
 
 export function MyPage() {
@@ -62,6 +62,9 @@ export function MyPage() {
         <button className="btn s sm" style={{ alignSelf: 'flex-start' }} onClick={ask}>{t('send')}</button>
         {d.requests.map((r, i) => <span key={i} className="small">{t(`kind_${r.kind}`)}: {r.status === 'open' ? t('waiting_company') : r.status}{r.reply ? `. ${r.reply}` : ''} <span className="mu">({fmt.date(r.at)})</span></span>)}
         {d.privacy_email && <span className="mu small">{t('write_to', { email: d.privacy_email })}</span>}</section>
+      {d.other_jobs !== undefined && <section className="card col gap8">
+        <label className="check"><input type="checkbox" checked={d.other_jobs} onChange={async (e) => { setErr(null); try { await post('/public/me/other-jobs', { token, ok: e.target.checked }); reload(); } catch (x) { setErr((x as Error).message); } }} />{t('other_jobs_ok', { company: d.company })}</label>
+      </section>}
       <ErrorNote error={err} />{msg && <p className="small">{msg}</p>}
     </Shell>
   );

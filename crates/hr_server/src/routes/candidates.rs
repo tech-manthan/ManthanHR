@@ -50,15 +50,15 @@ pub async fn get(State(st): State<AppState>, me: CurrentUser, Path(id): Path<Uui
     let sources: Vec<(String, String, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
         "SELECT source, source_ref, created_at FROM candidate_sources WHERE candidate_id=$1 AND org_id=$2 ORDER BY created_at",
     ).bind(id).bind(me.org_id).fetch_all(&st.pool).await?;
-    let apps: Vec<(Uuid, Uuid, String, String, f64, Value)> = sqlx::query_as(
-        "SELECT a.id, j.id, j.title, a.stage, a.score, a.score_detail FROM applications a JOIN jobs j ON j.id=a.job_id
+    let apps: Vec<(Uuid, Uuid, String, String, f64, Value, Value)> = sqlx::query_as(
+        "SELECT a.id, j.id, j.title, a.stage, a.score, a.score_detail, a.answers FROM applications a JOIN jobs j ON j.id=a.job_id
          WHERE a.candidate_id=$1 AND a.org_id=$2 ORDER BY a.created_at DESC",
     ).bind(id).bind(me.org_id).fetch_all(&st.pool).await?;
     Ok(Json(json!({
         "candidate": c,
         "files": files.into_iter().map(|(fid, name, ct, size, at)| json!({ "id": fid, "filename": name, "content_type": ct, "size_bytes": size, "created_at": at })).collect::<Vec<_>>(),
         "sources": sources.into_iter().map(|(s, r, at)| json!({ "source": s, "ref": r, "at": at })).collect::<Vec<_>>(),
-        "applications": apps.into_iter().map(|(aid, jid, title, stage, score, detail)| json!({ "id": aid, "job_id": jid, "job_title": title, "stage": stage, "score": score, "score_detail": detail })).collect::<Vec<_>>(),
+        "applications": apps.into_iter().map(|(aid, jid, title, stage, score, detail, answers)| json!({ "id": aid, "job_id": jid, "job_title": title, "stage": stage, "score": score, "score_detail": detail, "answers": answers })).collect::<Vec<_>>(),
     })))
 }
 

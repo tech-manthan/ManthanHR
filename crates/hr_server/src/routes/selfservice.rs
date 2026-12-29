@@ -76,6 +76,7 @@ pub async fn page(State(st): State<AppState>, ip: crate::limit::ClientIp, Json(b
     let w = who(&st, &ip.0, &b.token).await?;
     let (name, email): (String, Option<String>) = sqlx::query_as("SELECT name, email FROM candidates WHERE id=$1").bind(w.candidate).fetch_one(&st.pool).await?;
     let (company, color, privacy): (String, String, String) = sqlx::query_as("SELECT name, brand_color, privacy_email FROM orgs WHERE id=$1").bind(w.org).fetch_one(&st.pool).await?;
+    let (no_other,): (bool,) = sqlx::query_as("SELECT no_other_jobs FROM candidates WHERE id=$1").bind(w.candidate).fetch_one(&st.pool).await?;
     let apps: Vec<(Uuid, String, String, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
         "SELECT a.id, j.title, a.stage, a.created_at FROM applications a JOIN jobs j ON j.id=a.job_id WHERE a.candidate_id=$1 AND a.org_id=$2 ORDER BY a.created_at DESC")
         .bind(w.candidate).bind(w.org).fetch_all(&st.pool).await?;
@@ -96,7 +97,7 @@ pub async fn page(State(st): State<AppState>, ip: crate::limit::ClientIp, Json(b
         .bind(w.candidate).bind(w.org).fetch_all(&st.pool).await?;
     let _ = w.plan;
     Ok(Json(json!({
-        "name": name, "email": email, "company": company, "brand_color": color, "privacy_email": privacy,
+        "name": name, "email": email, "company": company, "brand_color": color, "privacy_email": privacy, "other_jobs": !no_other,
         "applications": apps.iter().map(|a| json!({ "id": a.0, "job": a.1, "status": plain_status(&a.2), "applied_at": a.3 })).collect::<Vec<_>>(),
         "interviews": ivs.iter().map(|i| json!({ "id": i.0, "title": i.1, "starts_at": i.2, "duration_min": i.3, "mode": i.4, "location": i.5 })).collect::<Vec<_>>(),
         "booking_waiting": bookings.iter().map(|b| json!({ "title": b.0, "until": b.1 })).collect::<Vec<_>>(),
@@ -125,6 +126,17 @@ pub async fn ask(State(st): State<AppState>, ip: crate::limit::ClientIp, Json(b)
         .bind(id).bind(w.org).bind(w.candidate).bind(&name).bind(&b.kind).bind(&note).execute(&st.pool).await?;
     audit::log(&st.pool, w.org, None, "candidate.request", "candidate", Some(w.candidate.to_string()), json!({ "kind": b.kind })).await?;
     Ok(Json(json!({ "ok": true, "message": "Sent. The company will reply here." })))
+}
+
+#[derive(Deserialize)]
+pub struct OtherJobs { pub token: String, pub ok: bool }
+
+/// The person says whether the company may email them about other jobs.
+pub async fn other_jobs(State(st): State<AppState>, ip: crate::limit::ClientIp, Json(b): Json<OtherJobs>) -> ApiResult<Json<Value>> {
+    let w = who(&st, &ip.0, &b.token).await?;
+    sqlx::query("UPDATE candidates SET no_other_jobs=$1, no_other_jobs_at=now() WHERE id=$2 AND org_id=$3").bind(!b.ok).bind(w.candidate).bind(w.org).execute(&st.pool).await?;
+    audit::log(&st.pool, w.org, None, if b.ok { "candidate.other_jobs_ok" } else { "candidate.no_other_jobs" }, "candidate", Some(w.candidate.to_string()), json!({})).await?;
+    Ok(Json(json!({ "ok": true, "other_jobs": b.ok })))
 }
 
 /// The person sends a newer resume. It's read and merged into their
@@ -244,9 +256,13 @@ pub async fn offer_times(State(st): State<AppState>, me: CurrentUser, Path(app):
     // Leave out times when the people taking part already have an interview.
     let mut team = b.interviewer_ids.clone();
     team.push(me.id);
+    // And times their own calendars (when connected) show as busy.
+    let cal = crate::routes::calendar::busy_blocks(&st, &me.flags, &team, slots[0], *slots.last().unwrap() + chrono::Duration::minutes(duration as i64)).await;
     let mut free = vec![];
+    let mut calendar_busy = 0;
     for s in &slots {
         let end = *s + chrono::Duration::minutes(duration as i64);
+        if crate::routes::calendar::clashes(&cal, *s, end) { calendar_busy += 1; continue; }
         let busy: Option<(i32,)> = sqlx::query_as(
             "SELECT 1 FROM interviews i JOIN interview_participants p ON p.interview_id=i.id
              WHERE i.org_id=$1 AND i.status='scheduled' AND p.user_id = ANY($2)
@@ -254,7 +270,9 @@ pub async fn offer_times(State(st): State<AppState>, me: CurrentUser, Path(app):
             .bind(me.org_id).bind(&team).bind(s).bind(end).fetch_optional(&st.pool).await?;
         if busy.is_none() { free.push(*s); }
     }
-    if free.is_empty() { return Err(ApiError::bad_request("Everyone taking part already has an interview at each of those times.")); }
+    if free.is_empty() {
+        return Err(ApiError::bad_request(if calendar_busy > 0 { "Someone taking part is busy at each of those times, on their calendar or with another interview." } else { "Everyone taking part already has an interview at each of those times." }));
+    }
     for uid in &b.interviewer_ids {
         let ok: Option<(String, bool)> = sqlx::query_as("SELECT role, active FROM users WHERE id=$1 AND org_id=$2").bind(uid).bind(me.org_id).fetch_optional(&st.pool).await?;
         if !matches!(ok, Some((r, true)) if Role::parse(&r).map(|r| r >= Role::Interviewer).unwrap_or(false)) {
@@ -275,7 +293,8 @@ pub async fn offer_times(State(st): State<AppState>, me: CurrentUser, Path(app):
     }
     audit::log(&mut *tx, me.org_id, Some(me.id), "interview.times_offered", "application", Some(app.to_string()), json!({ "slots": free.len() })).await?;
     tx.commit().await?;
-    Ok(Json(json!({ "link": format!("{}/book#{token}", st.settings.public_url.trim_end_matches('/')), "slots": free, "left_out": slots.len() - free.len() })))
+    Ok(Json(json!({ "link": format!("{}/book#{token}", st.settings.public_url.trim_end_matches('/')), "slots": free, "left_out": slots.len() - free.len(),
+        "calendar_busy": calendar_busy, "calendars_unread": cal.unread.len() })))
 }
 
 async fn booking(st: &AppState, ip: &str, token: &str) -> ApiResult<(Uuid, Uuid, String, i32, String, String, Uuid, Vec<Uuid>, Uuid)> {
@@ -310,10 +329,19 @@ pub async fn pick(State(st): State<AppState>, ip: crate::limit::ClientIp, Json(b
     let slot: Option<(chrono::DateTime<chrono::Utc>,)> = sqlx::query_as("SELECT starts_at FROM booking_slots WHERE id=$1 AND invite_id=$2 AND starts_at > now() + interval '15 minutes'")
         .bind(b.slot_id).bind(id).fetch_optional(&st.pool).await?;
     let (at,) = slot.ok_or_else(|| ApiError::bad_request("That time is no longer free. Pick another."))?;
+    let host = crate::auth::as_user(&st, by).await?;
+    // Calendars may have filled up since the times were offered.
+    let mut team = interviewers.clone();
+    team.push(by);
+    let end = at + chrono::Duration::minutes(dur as i64);
+    let cal = crate::routes::calendar::busy_blocks(&st, &host.flags, &team, at, end).await;
+    if crate::routes::calendar::clashes(&cal, at, end) {
+        sqlx::query("DELETE FROM booking_slots WHERE id=$1").bind(b.slot_id).execute(&st.pool).await?;
+        return Err(ApiError::bad_request("That time is no longer free. Pick another."));
+    }
     // Only one pick wins.
     let won = sqlx::query("UPDATE booking_invites SET status='booked' WHERE id=$1 AND status='open'").bind(id).execute(&st.pool).await?;
     if won.rows_affected() == 0 { return Err(ApiError::conflict("A time was already picked.")); }
-    let host = crate::auth::as_user(&st, by).await?;
     let made = crate::db::with_org(Some(org), super::interviews::create(State(st.clone()), host, Json(super::interviews::NewInterview {
         application_id: app, title: Some(title), starts_at: at, duration_min: Some(dur), mode: Some(mode), location: Some(loc),
         record: false, transcribe: false, agent_profile_id: None, scorecard_template_id: None, interviewers, observers: vec![],

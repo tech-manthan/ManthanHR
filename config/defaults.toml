@@ -378,3 +378,27 @@ kind = "feature"
 default = false
 admin_editable = true
 description = "Everyone in the company must set up two-step sign-in before using the app"
+
+[flags."interviews.calendar_sync"]
+kind = "feature"
+default = true
+admin_editable = true
+description = "Interviewers can connect their Google or Outlook calendar, so offered times skip their meetings (free and busy times only)"
+
+[flags."careers.builder"]
+kind = "feature"
+default = true
+admin_editable = true
+description = "Build the careers page from blocks and add questions to the apply form"
+
+[flags."talent.campaigns"]
+kind = "feature"
+default = true
+admin_editable = true
+description = "When a job opens, find past applicants who fit and draft one email each for HR to send from their own mailbox"
+
+[flags."talent.campaign_gap_days"]
+kind = "config"
+default = 30
+admin_editable = true
+description = "Leave out people who were emailed about another job in this many days"

@@ -1,3 +1,4 @@
+import 'approvals.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../session.dart';
@@ -26,6 +27,7 @@ class _ShellState extends State<Shell> {
       (Icons.people_outline, 'Candidates', CandidatesScreen(session: s)),
       if (s.on('pipeline.board')) (Icons.view_kanban_outlined, 'Pipeline', PipelineScreen(session: s)),
       if (s.on('interviews.scheduling')) (Icons.calendar_today_outlined, 'Schedule', ScheduleScreen(session: s)),
+      if (_canApprove(s)) (Icons.task_alt_outlined, 'Approvals', const ApprovalsScreen()),
     ];
     if (_i >= tabs.length) _i = 0;
     return Scaffold(
@@ -39,11 +41,14 @@ class _ShellState extends State<Shell> {
   }
 
   int _index(String name) {
-    final names = ['Home', 'Candidates', if (widget.session.on('pipeline.board')) 'Pipeline', if (widget.session.on('interviews.scheduling')) 'Schedule'];
+    final names = ['Home', 'Candidates', if (widget.session.on('pipeline.board')) 'Pipeline', if (widget.session.on('interviews.scheduling')) 'Schedule', if (_canApprove(widget.session)) 'Approvals'];
     final i = names.indexOf(name);
     return i < 0 ? 0 : i;
   }
 }
+
+/// Viewers can't approve; everyone from interviewer up can be asked to.
+bool _canApprove(Session s) => '${(s.boot?['user'] as Map?)?['role'] ?? 'viewer'}' != 'viewer';
 
 /// Loads something from the server and shows a spinner, an error with a
 /// retry, or the result. Pull down to reload.

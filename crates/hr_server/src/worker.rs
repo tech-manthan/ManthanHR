@@ -62,6 +62,9 @@ pub async fn run(st: AppState) {
             if let Err(e) = crate::routes::boards::schedule(&st).await {
                 tracing::warn!(error = %e, "could not take down closed jobs' postings");
             }
+            if let Err(e) = crate::routes::calendar::clear_stale(&st).await {
+                tracing::warn!(error = %e, "clearing calendar sign-ins failed");
+            }
             if let Err(e) = crate::routes::mail::clear_stale(&st).await {
                 tracing::warn!(error = %e, "could not clear old mailbox sign-ins");
             }

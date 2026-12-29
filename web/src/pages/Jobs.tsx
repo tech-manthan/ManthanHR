@@ -4,6 +4,8 @@ import { api, download, qs } from '../api';
 import { useBoot, useSession } from '../session';
 import { Confirm, CopyButton, Dialog, Empty, ErrorNote, Loading, PageHead, Tabs, Toggle, useAction, useLoad, useToast } from '../components/ui';
 import { JobPostings } from '../components/JobBoards';
+import { TalentPool } from '../components/TalentPool';
+import { cleanQuestions, QuestionsEditor, type Question } from './CareersBuilder';
 import { ApprovalChain } from '../components/Approvals';
 import UploadBox from '../components/UploadBox';
 import type { Job } from '../types';
@@ -103,7 +105,7 @@ function JobDetail({ job, onChange }: { job: Job; onChange: () => void }) {
   const toast = useToast();
   const nav = useNavigate();
   const { run, busy } = useAction();
-  const [tab, setTab] = useState<'desc' | 'scoring' | 'add' | 'boards' | 'export'>('desc');
+  const [tab, setTab] = useState<'desc' | 'scoring' | 'add' | 'boards' | 'export' | 'pool'>('desc');
   const [edit, setEdit] = useState({
     title: job.title, description: job.description, required: job.required_skills.join(', '), nice: job.nice_skills.join(', '),
     min_years: job.min_years ?? '', location: job.location || '', remote: job.remote,
@@ -145,14 +147,16 @@ function JobDetail({ job, onChange }: { job: Job; onChange: () => void }) {
       </div>
 
       <div className="card col gap16">
-        <Tabs value={tab} onChange={setTab} items={[['desc', 'Description'], ['scoring', 'Scoring'], ['add', 'Add applicants'], ['boards', 'Job boards'], ['export', 'Export']]} />
+        <Tabs value={tab} onChange={(v) => setTab(v as typeof tab)} items={[['desc', 'Description'], ['scoring', 'Scoring'], ['add', 'Add applicants'], ...(flag('talent.campaigns') && can('recruiter') ? [['pool', 'Talent pool'] as [string, string]] : []), ['boards', 'Job boards'], ['export', 'Export']]} />
 
         {tab === 'boards' && <JobPostings jobId={job.id} open={job.status === 'open'} />}
+        {tab === 'pool' && <TalentPool jobId={job.id} open={job.status === 'open'} />}
 
         {tab === 'desc' && (editable ? <>
           <label className="f">Job title<input value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} /></label>
           <label className="f">Job description<textarea rows={14} value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} /></label>
           {flag('integrations.hris') && <HrisFields job={job} onChange={onChange} />}
+          {flag('careers.builder') && can('recruiter') && <JobQuestions jobId={job.id} />}
           <div className="row wrap">
             <button className="btn" disabled={busy} onClick={saveScoring}>Save changes</button>
             <span className="grow" />
@@ -215,5 +219,27 @@ function HrisFields({ job, onChange }: { job: Job; onChange: () => void }) {
       <datalist id="hr-managers">{(dir.data?.managers || []).map((m) => <option key={m.name} value={m.name} />)}</datalist>
       <button className="btn s sm" style={{ alignSelf: 'flex-end' }} disabled={busy} onClick={() => run(async () => { await api.patch(`/jobs/${job.id}`, { department: f.department || null, hiring_manager: f.hiring_manager || null }); onChange(); }, 'Saved')}>Save</button>
     </div>
+  );
+}
+
+// A job can ask its own questions on the apply form instead of the company's.
+function JobQuestions({ jobId }: { jobId: string }) {
+  const r = useLoad(() => api.get<{ questions: Question[] | null; effective: Question[] }>(`/jobs/${jobId}/questions`), [jobId]);
+  const [own, setOwn] = useState<Question[] | null>(null);
+  const { run, busy } = useAction();
+  useEffect(() => { if (r.data) setOwn(r.data.questions); }, [r.data]);
+  if (!r.data) return null;
+  const save = (q: Question[] | null) => run(async () => { await api.put(`/jobs/${jobId}/questions`, { questions: q && cleanQuestions(q) }); r.reload(); }, 'Questions saved');
+  return (
+    <section className="card col gap8">
+      <h3 className="h3">Questions on the apply form</h3>
+      {own === null ? <>
+        <p className="mu small">{r.data.effective.length ? `Uses the company's ${r.data.effective.length} question${r.data.effective.length === 1 ? '' : 's'}.` : 'No extra questions.'}</p>
+        <button className="btn s sm" style={{ alignSelf: 'flex-start' }} onClick={() => setOwn(r.data!.effective)}>Ask different questions for this job</button>
+      </> : <>
+        <QuestionsEditor qs={own} set={setOwn} />
+        <div className="row gap8"><button className="btn sm" disabled={busy} onClick={() => save(own)}>Save</button><button className="btn ghost sm" disabled={busy} onClick={() => { setOwn(null); save(null); }}>Use the company's questions</button></div>
+      </>}
+    </section>
   );
 }

@@ -35,7 +35,7 @@ impl Provider {
             Provider::Outlook => (&s.microsoft_client_id, &s.microsoft_client_secret),
         }
     }
-    fn scope(self) -> &'static str {
+    pub(crate) fn scope(self) -> &'static str {
         match self {
             Provider::Gmail => "https://www.googleapis.com/auth/gmail.readonly",
             Provider::Outlook => "offline_access https://graph.microsoft.com/Mail.Read https://graph.microsoft.com/User.Read",
@@ -82,12 +82,17 @@ pub fn challenge(verifier: &str) -> String {
 
 /// The address to send the person to for signing in.
 pub fn sign_in_url(p: Provider, s: &Settings, state: &str, verifier: &str, login_hint: Option<&str>) -> String {
+    sign_in_url_for(p, s, state, verifier, login_hint, p.scope(), &redirect_uri(s))
+}
+
+/// The same sign-in for other access (such as calendars), coming back to another address.
+pub fn sign_in_url_for(p: Provider, s: &Settings, state: &str, verifier: &str, login_hint: Option<&str>, scope: &str, redirect: &str) -> String {
     let (client_id, _) = p.client(s);
     let mut q = vec![
         ("client_id", client_id.to_string()),
-        ("redirect_uri", redirect_uri(s)),
+        ("redirect_uri", redirect.to_string()),
         ("response_type", "code".into()),
-        ("scope", p.scope().into()),
+        ("scope", scope.into()),
         ("state", state.into()),
         ("code_challenge", challenge(verifier)),
         ("code_challenge_method", "S256".into()),
@@ -116,7 +121,7 @@ fn http() -> Result<reqwest::Client> {
     Ok(reqwest::Client::builder().timeout(std::time::Duration::from_secs(30)).redirect(reqwest::redirect::Policy::none()).build()?)
 }
 
-pub struct Tokens { pub access: String, pub refresh: Option<String> }
+pub struct Tokens { pub access: String, pub refresh: Option<String>, pub id_token: Option<String> }
 
 async fn token_call(p: Provider, s: &Settings, form: Vec<(&str, String)>) -> Result<Tokens> {
     let (client_id, secret) = p.client(s);
@@ -131,25 +136,35 @@ async fn token_call(p: Provider, s: &Settings, form: Vec<(&str, String)>) -> Res
         bail!("the sign-in service said: {}", why.chars().take(200).collect::<String>());
     }
     let access = v["access_token"].as_str().ok_or_else(|| anyhow!("no access token came back"))?.to_string();
-    Ok(Tokens { access, refresh: v["refresh_token"].as_str().map(String::from) })
+    Ok(Tokens { access, refresh: v["refresh_token"].as_str().map(String::from), id_token: v["id_token"].as_str().map(String::from) })
 }
 
 /// Swap the one-time code from the callback for tokens.
 pub async fn exchange_code(p: Provider, s: &Settings, code: &str, verifier: &str) -> Result<Tokens> {
+    exchange_code_for(p, s, code, verifier, &redirect_uri(s)).await
+}
+
+pub async fn exchange_code_for(p: Provider, s: &Settings, code: &str, verifier: &str, redirect: &str) -> Result<Tokens> {
     token_call(p, s, vec![
         ("grant_type", "authorization_code".into()),
         ("code", code.into()),
-        ("redirect_uri", redirect_uri(s)),
+        ("redirect_uri", redirect.to_string()),
         ("code_verifier", verifier.into()),
     ]).await
 }
 
 /// A fresh access token. Microsoft may hand back a new refresh token too.
 pub async fn refresh(p: Provider, s: &Settings, refresh_token: &str) -> Result<Tokens> {
+    refresh_for(p, s, refresh_token, p.scope()).await
+}
+
+pub async fn refresh_for(p: Provider, s: &Settings, refresh_token: &str, scope: &str) -> Result<Tokens> {
     let mut form = vec![("grant_type", "refresh_token".into()), ("refresh_token", refresh_token.to_string())];
-    if p == Provider::Outlook { form.push(("scope", p.scope().into())); }
+    if p == Provider::Outlook { form.push(("scope", scope.into())); }
     token_call(p, s, form).await
 }
+
+pub(crate) fn client() -> Result<reqwest::Client> { http() }
 
 async fn get_json(url: &str, token: &str) -> Result<Value> {
     let r = http()?.get(url).bearer_auth(token).send().await.context("the mail service can't be reached")?;

@@ -84,6 +84,13 @@ export default function CandidateDetail() {
             </section>
           )}
 
+          {!!app?.answers?.length && (
+            <section className="card col gap8">
+              <h2 className="h3">Their answers</h2>
+              {app.answers.map((a) => <div key={a.id}><span className="mu small">{a.question}</span><p className="pre" style={{ margin: 0 }}>{a.answer}</p></div>)}
+            </section>
+          )}
+
           <section className="card col gap16">
             <div className="row"><h2 className="h3 grow">Resume</h2>
               {d.data.files?.[0] && <button className="btn s sm" onClick={() => run(() => download(`/candidates/${c.id}/files/${d.data!.files![0].id}`, d.data!.files![0].filename))}>Open original</button>}

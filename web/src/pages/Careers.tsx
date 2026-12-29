@@ -5,6 +5,8 @@ import { Empty, ErrorNote, Loading, useLoad } from '../components/ui';
 import { initials } from '../util';
 import { LangSwitch, useT, type Lang } from '../i18n';
 
+interface Block { type: string; text?: string; by?: string; title?: string; url?: string; items?: any[] }
+interface Q { id: string; label: string; kind: string; options: string[]; required: boolean }
 interface PublicJob { id: string; title: string; description: string; location: string | null; remote: boolean; employment_type: string; min_years: number | null; skills: string[]; posted_at: string }
 interface Company { name: string; about?: string; brand_color: string; slug: string; logo_url?: string | null; hide_powered_by?: boolean; languages?: Lang[] }
 
@@ -36,10 +38,19 @@ function Frame({ company, children }: { company?: Company; children: React.React
 
 function JobList({ slug }: { slug: string }) {
   const { t } = useT();
-  const r = useLoad(() => api.publicGet<{ company: Company; jobs: PublicJob[] }>(`/public/careers/${encodeURIComponent(slug)}`), [slug]);
+  const r = useLoad(() => api.publicGet<{ company: Company; jobs: PublicJob[]; blocks?: Block[] }>(`/public/careers/${encodeURIComponent(slug)}`), [slug]);
   if (r.loading && !r.data) return <div className="public"><Loading /></div>;
   if (!r.data) return <Frame><ErrorNote error={r.error || t('not_found_page')} /></Frame>;
   const { company, jobs } = r.data;
+  const blocks = r.data.blocks || [];
+  const list = (title?: string) => (
+    <div className="col gap16" key="jobs">{title && <h2 className="h2">{title}</h2>}{!jobs.length ? <Empty>{t('no_roles')}</Empty> : jobs.map((j) => (
+      <Link key={j.id} to={`/careers/${slug}/jobs/${j.id}`} className="card row wrap" style={{ color: 'inherit' }}>
+        <span className="grow col" style={{ gap: 4 }}><span className="h3">{j.title}</span><span className="mu small">{where(t, j)} · {kind(t, j.employment_type)}</span></span>
+        <span className="btn s sm">{t('view_role')}</span>
+      </Link>
+    ))}</div>
+  );
   return (
     <Frame company={company}>
       <div className="hero" style={{ background: company.brand_color || '#4F46E5' }}>
@@ -47,28 +58,37 @@ function JobList({ slug }: { slug: string }) {
         {company.about && <p style={{ maxWidth: 640, opacity: 0.92 }}>{company.about}</p>}
         <span>{t(jobs.length === 1 ? 'open_roles_one' : 'open_roles', { n: jobs.length })}</span>
       </div>
-      {!jobs.length ? <Empty>{t('no_roles')}</Empty> : (
-        <div className="col gap16">{jobs.map((j) => (
-          <Link key={j.id} to={`/careers/${slug}/jobs/${j.id}`} className="card row wrap" style={{ color: 'inherit' }}>
-            <span className="grow col" style={{ gap: 4 }}>
-              <span className="h3">{j.title}</span>
-              <span className="mu small">{where(t, j)} · {kind(t, j.employment_type)}</span>
-            </span>
-            <span className="btn s sm">{t('view_role')}</span>
-          </Link>
-        ))}</div>
-      )}
+      {blocks.length ? <>
+        {blocks.map((b, i) => <CareersBlock key={i} b={b} jobs={list} />)}
+        {!blocks.some((b) => b.type === 'jobs') && list()}
+      </> : list()}
     </Frame>
   );
 }
 
+// Each block is drawn as plain text, so nothing a company types runs as code.
+function CareersBlock({ b, jobs }: { b: Block; jobs: (title?: string) => React.ReactNode }) {
+  switch (b.type) {
+    case 'heading': return <h2 className="h2">{b.text}</h2>;
+    case 'text': return <p className="pre">{b.text}</p>;
+    case 'quote': return <blockquote className="card"><p className="pre">“{b.text}”</p>{b.by && <span className="mu small">{b.by}</span>}</blockquote>;
+    case 'list': return <section className="col gap8">{b.title && <h3 className="h3">{b.title}</h3>}<ul>{(b.items || []).map((x: string, i: number) => <li key={i}>{x}</li>)}</ul></section>;
+    case 'stats': return <div className="row gap16 wrap">{(b.items || []).map((x: any, i: number) => <div key={i} className="card col" style={{ minWidth: 120 }}><span className="h2">{x.value}</span><span className="mu small">{x.label}</span></div>)}</div>;
+    // Only https YouTube and Vimeo links get here; shown as a link, not embedded.
+    case 'video': return b.url && /^https:\/\//.test(b.url) ? <p><a href={b.url} target="_blank" rel="noreferrer noopener">▶ {b.title || b.url}</a></p> : null;
+    case 'jobs': return <>{jobs(b.title)}</>;
+    default: return null;
+  }
+}
+
 function JobPage({ slug, jobId }: { slug: string; jobId: string }) {
   const { t, lang } = useT();
-  const r = useLoad(() => api.publicGet<{ company: Company; job: PublicJob; consent_text: string; privacy_email: string; schema_org?: unknown; whatsapp?: boolean }>(`/public/careers/${encodeURIComponent(slug)}/jobs/${encodeURIComponent(jobId)}`), [slug, jobId]);
+  const r = useLoad(() => api.publicGet<{ company: Company; job: PublicJob; consent_text: string; privacy_email: string; schema_org?: unknown; whatsapp?: boolean; questions?: Q[] }>(`/public/careers/${encodeURIComponent(slug)}/jobs/${encodeURIComponent(jobId)}`), [slug, jobId]);
   const [f, setF] = useState({ name: '', email: '', phone: '', location: '', profile_url: '', website: '' });
   const [file, setFile] = useState<File | null>(null);
   const [agree, setAgree] = useState(false);
   const [wa, setWa] = useState(false);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
   // Which job board sent the person here (from the feed's ?source= link).
   const source = new URLSearchParams(window.location.search).get('source') || '';
   // schema.org JobPosting data, so the job shows up in search engines' job listings.
@@ -100,6 +120,7 @@ function JobPage({ slug, jobId }: { slug: string; jobId: string }) {
     Object.entries(f).forEach(([k, v]) => fd.append(k, v));
     fd.append('consent', 'true');
     if (wa) fd.append('whatsapp_opt_in', 'true');
+    Object.entries(answers).forEach(([k, v]) => { if (v) fd.append(`q_${k}`, v); });
     if (source) fd.append('source', source);
     const ref = sessionStorage.getItem(`manthanhr.ref.${slug}`);
     if (ref) fd.append('ref', ref);
@@ -134,6 +155,14 @@ function JobPage({ slug, jobId }: { slug: string; jobId: string }) {
               <label className="f">{t('profile_link')}<input type="url" value={f.profile_url} onChange={(e) => setF({ ...f, profile_url: e.target.value })} placeholder="https://" /></label>
               <label className="f" style={{ position: 'absolute', left: '-9999px' }} aria-hidden="true">Website<input tabIndex={-1} autoComplete="off" value={f.website} onChange={(e) => setF({ ...f, website: e.target.value })} /></label>
               <label className="f">{t('resume')}<input required type="file" accept=".pdf,.docx,.doc,.rtf,.txt,.png,.jpg,.jpeg,.webp" onChange={(e) => setFile(e.target.files?.[0] || null)} /><span className="hint">{t('resume_hint')}</span></label>
+              {(r.data.questions || []).map((q) => (
+                <label key={q.id} className="f">{q.label}{q.required ? ' *' : ''}
+                  {q.kind === 'long' ? <textarea rows={3} required={q.required} value={answers[q.id] || ''} onChange={(e) => setAnswers({ ...answers, [q.id]: e.target.value })} />
+                    : q.kind === 'yesno' || q.kind === 'choice' ? <select required={q.required} value={answers[q.id] || ''} onChange={(e) => setAnswers({ ...answers, [q.id]: e.target.value })}>
+                      <option value="">—</option>{(q.kind === 'yesno' ? [['yes', t('yes')], ['no', t('no')]] : q.options.map((o) => [o, o])).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+                    : <input required={q.required} value={answers[q.id] || ''} onChange={(e) => setAnswers({ ...answers, [q.id]: e.target.value })} />}
+                </label>
+              ))}
               <div className="note small">{consent_text}{privacy_email ? ` ${t('data_questions', { email: privacy_email })}` : ''}</div>
               <label className="check"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />{t('agree_privacy')}</label>
               {r.data.whatsapp && <label className="check"><input type="checkbox" checked={wa} onChange={(e) => setWa(e.target.checked)} />{t('whatsapp_ok', { company: company.name })}</label>}

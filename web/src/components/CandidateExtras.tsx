@@ -24,7 +24,7 @@ export function SelfServiceLink({ candidateId }: { candidateId: string }) {
 export function OfferTimes({ appId }: { appId: string }) {
   const [slots, setSlots] = useState<string[]>(['']);
   const [f, setF] = useState({ mode: 'video', duration_min: 45, location: '' });
-  const [res, setRes] = useState<{ link: string; left_out: number } | null>(null);
+  const [res, setRes] = useState<{ link: string; left_out: number; calendar_busy?: number; calendars_unread?: number } | null>(null);
   const { run, busy } = useAction();
   return (
     <section className="card col gap8">
@@ -39,10 +39,10 @@ export function OfferTimes({ appId }: { appId: string }) {
         <input className="in" style={{ width: 110 }} type="number" min={5} max={480} value={f.duration_min} onChange={(e) => setF({ ...f, duration_min: Number(e.target.value) })} aria-label="Minutes" />
       </div>
       <button className="btn s sm" style={{ alignSelf: 'flex-start' }} disabled={busy || !slots.some(Boolean)} onClick={() => run(async () => {
-        const r = await api.post<{ link: string; left_out: number }>(`/applications/${appId}/booking`, { ...f, slots: slots.filter(Boolean).map((s) => new Date(s).toISOString()) });
+        const r = await api.post<{ link: string; left_out: number; calendar_busy?: number; calendars_unread?: number }>(`/applications/${appId}/booking`, { ...f, slots: slots.filter(Boolean).map((s) => new Date(s).toISOString()) });
         setRes(r);
       })}>Make booking link</button>
-      {res && <>{res.left_out > 0 && <span className="small">{res.left_out} time{res.left_out === 1 ? ' was' : 's were'} left out because someone is busy then.</span>}<LinkNote link={res.link} what="They pick one of these times from this link." /></>}
+      {res && <>{res.left_out > 0 && <span className="small">{res.left_out} time{res.left_out === 1 ? ' was' : 's were'} left out because someone is busy then{res.calendar_busy ? ` (${res.calendar_busy} from their calendars)` : ''}.</span>}{!!res.calendars_unread && <span className="small">{res.calendars_unread} connected calendar{res.calendars_unread === 1 ? " couldn't" : "s couldn't"} be read just now, so check those times with them.</span>}<LinkNote link={res.link} what="They pick one of these times from this link." /></>}
     </section>
   );
 }

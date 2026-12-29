@@ -112,7 +112,7 @@ pub fn render(text: &str, vars: &[(&str, String)]) -> (String, Vec<String>) {
     (out, missing)
 }
 
-fn pct(s: &str) -> String {
+pub(crate) fn pct(s: &str) -> String {
     let mut o = String::new();
     for b in s.bytes() {
         if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { o.push(b as char) } else { o.push_str(&format!("%{b:02X}")) }

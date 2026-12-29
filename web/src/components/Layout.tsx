@@ -14,6 +14,7 @@ const MAIN: NavDef[] = [
   { to: '/pipeline', label: 'Pipeline', icon: 'pipeline', flag: 'pipeline.board' },
   { to: '/interviews', label: 'Interviews', icon: 'interviews', flag: 'interviews.scheduling' },
   { to: '/intake', label: 'Intake sources', icon: 'intake', min: 'recruiter' },
+  { to: '/careers-page', label: 'Careers page', icon: 'jobs', min: 'recruiter', flag: 'careers.builder' },
   { to: '/agents', label: 'AI agents', icon: 'agents', min: 'recruiter' },
   { to: '/agencies', label: 'Agencies', icon: 'roles', min: 'recruiter', flag: 'agency.portal' },
   { to: '/reports', label: 'Reports', icon: 'dashboard', min: 'recruiter', flag: 'analytics.reports' },

@@ -120,6 +120,7 @@ pub struct Settings {
     pub google_auth_url: String,
     pub google_token_url: String,
     pub gmail_api_url: String,
+    pub google_calendar_api_url: String,
     pub microsoft_login_url: String,
     pub graph_api_url: String,
     /// Meta's Graph API for WhatsApp Business. Changed only by tests.
@@ -193,6 +194,7 @@ impl Default for Settings {
             google_auth_url: "https://accounts.google.com/o/oauth2/v2/auth".into(),
             google_token_url: "https://oauth2.googleapis.com/token".into(),
             gmail_api_url: "https://gmail.googleapis.com".into(),
+            google_calendar_api_url: "https://www.googleapis.com".into(),
             microsoft_login_url: "https://login.microsoftonline.com".into(),
             graph_api_url: "https://graph.microsoft.com".into(),
             whatsapp_api_url: "https://graph.facebook.com/v21.0".into(),

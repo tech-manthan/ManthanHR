@@ -103,6 +103,10 @@ run('every screen against a real server', () => {
     const inv = await call('POST', `/agencies/${ag.id}/users`, s.token, { email: `tara-${Date.now()}@agency.example`, name: 'Tara' });
     const j = await call('POST', '/agency/join', undefined, { token: String(inv.invite_url).split('#')[1], password: 'a long agency password' });
     sessionStorage.setItem('manthanhr.agencyToken', j.token);
+    await call('PUT', '/careers-page', s.token, {
+      blocks: [{ type: 'heading', text: 'Why Acme' }, { type: 'stats', items: [{ value: '40', label: 'people' }] }, { type: 'jobs', title: 'Open roles' }],
+      questions: [{ id: 'notice', label: 'Notice period', kind: 'choice', options: ['Now', '30 days'], required: true }],
+    });
   }, 30000);
 
   const screens: [string, () => string, RegExp][] = [
@@ -133,6 +137,10 @@ run('every screen against a real server', () => {
     ['tests', () => '/tests', /Backend basics/],
     ['settings for brand and HR system', () => '/settings', /Your brand[\s\S]*HR system/],
     ['job with HR fields', () => `/jobs/${seed.job}`, /Department[\s\S]*Hiring manager/],
+    ['careers page builder', () => '/careers-page', /Blocks[\s\S]*Heading[\s\S]*Numbers[\s\S]*Questions on the apply form/],
+    ['careers page with blocks', () => `/careers/${seed.slug}`, /Why Acme[\s\S]*40[\s\S]*Open roles[\s\S]*Backend Engineer/],
+    ['apply form with questions', () => `/careers/${seed.slug}/jobs/${seed.job}`, /Notice period/],
+    ['settings for the calendar and two-step', () => '/settings', /Two-step sign-in/],
     ['candidate requests', () => '/data-requests', /A copy of their data/],
     ['candidate page extras', () => `/candidates/${seed.cand}`, /Let them pick a time[\s\S]*Tests[\s\S]*References and checks[\s\S]*Their own page/],
     ['setup', () => '/setup', /company/i],

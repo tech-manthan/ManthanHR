@@ -26,6 +26,7 @@ import Talent from './pages/Talent';
 import Agencies from './pages/Agencies';
 import Reports from './pages/Reports';
 import Referrals from './pages/Referrals';
+import CareersBuilder from './pages/CareersBuilder';
 import Approvals from './pages/Approvals';
 import OfferPublic from './pages/OfferPublic';
 import Tests from './pages/Tests';
@@ -97,6 +98,7 @@ export default function App() {
         <Route path="agencies" element={<Agencies />} />
         <Route path="reports" element={<Reports />} />
         <Route path="referrals" element={<Referrals />} />
+        <Route path="careers-page" element={<CareersBuilder />} />
         <Route path="approvals" element={<Approvals />} />
         <Route path="tests" element={<Tests />} />
         <Route path="data-requests" element={<DataRequests />} />

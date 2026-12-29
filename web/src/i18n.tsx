@@ -93,6 +93,8 @@ const en: Dict = {
   offer_accepted: 'You accepted this offer. The company will be in touch.',
   offer_declined: 'You declined this offer.',
   offer_closed: 'This offer is no longer open.',
+  yes: 'Yes', no: 'No',
+  other_jobs_ok: '{company} may email me about other jobs that fit me',
 };
 
 const hi: Dict = {
@@ -181,6 +183,8 @@ const hi: Dict = {
   offer_accepted: 'आपने यह ऑफ़र स्वीकार कर लिया। कंपनी आपसे संपर्क करेगी।',
   offer_declined: 'आपने यह ऑफ़र मना कर दिया।',
   offer_closed: 'यह ऑफ़र अब खुला नहीं है।',
+  yes: 'हाँ', no: 'नहीं',
+  other_jobs_ok: '{company} मुझे मेरे लायक दूसरी नौकरियों के बारे में ईमेल कर सकती है',
 };
 
 export const DICTS: Record<Lang, Dict> = { en, hi };

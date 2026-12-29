@@ -51,9 +51,11 @@ async fn open_jobs(st: &AppState, org_id: Uuid) -> ApiResult<Vec<JobRow>> {
 pub async fn careers(State(st): State<AppState>, Path(slug): Path<String>) -> ApiResult<Json<Value>> {
     let (org, f) = org_by_slug(&st, &slug).await?;
     let jobs = open_jobs(&st, org.id).await?;
+    let (page,): (Value,) = sqlx::query_as("SELECT careers_page FROM orgs WHERE id=$1").bind(org.id).fetch_one(&st.pool).await?;
     Ok(Json(json!({
         "company": company_json(&st, &org, &f).await?,
         "jobs": jobs.iter().map(public_job).collect::<Vec<_>>(),
+        "blocks": if f.on("careers.builder") { page["blocks"].clone() } else { json!([]) },
     })))
 }
 
@@ -64,6 +66,7 @@ pub async fn careers_job(State(st): State<AppState>, Path((slug, job_id)): Path<
         "company": company_json(&st, &org, &f).await?,
         "job": public_job(&job),
         "schema_org": super::boards::json_ld(&st, &org, &job),
+        "questions": if f.on("careers.builder") { json!(super::careers_page::questions_for(&st, org.id, job.id).await?) } else { json!([]) },
         "whatsapp": crate::flags::resolve(&st.pool, &st.flags, org.id, &org.plan, None).await?.on("outreach.whatsapp"),
         "consent_text": org.consent_text,
         "privacy_email": org.privacy_email,
@@ -88,7 +91,8 @@ pub async fn apply(State(st): State<AppState>, ip: crate::limit::ClientIp, Path(
             if name == "resume" { file = Some((fname, bytes.to_vec())); }
         } else {
             let v = field.text().await.map_err(|e| ApiError::bad_request(e.to_string()))?;
-            fields.insert(name, v.chars().take(2000).collect());
+            if fields.len() >= 60 { return Err(ApiError::bad_request("Too many form fields.")); }
+            fields.insert(name.chars().take(40).collect(), v.chars().take(2000).collect());
         }
     }
     // A hidden field people never see; bots tend to fill it in.
@@ -104,6 +108,10 @@ pub async fn apply(State(st): State<AppState>, ip: crate::limit::ClientIp, Path(
     if get("consent").as_deref() != Some("true") {
         return Err(ApiError::bad_request("Please agree to the privacy notice so the company can consider your application."));
     }
+    let answers = if f.on("careers.builder") {
+        let qs = super::careers_page::questions_for(&st, org.id, job_id).await?;
+        super::careers_page::read_answers(&qs, |k| get(k)).map_err(ApiError::bad_request)?
+    } else { vec![] };
     let (fname, bytes) = file.ok_or_else(|| ApiError::bad_request("Please attach your resume."))?;
     if !hr_core::extract::is_resume_file(std::path::Path::new(&fname)) {
         return Err(ApiError::bad_request("Attach your resume as a PDF, Word (.docx), RTF or text file."));
@@ -136,6 +144,10 @@ pub async fn apply(State(st): State<AppState>, ip: crate::limit::ClientIp, Path(
     let r = intake::ingest_file(&st, &cx, &fname, bytes, Some(extra)).await?;
     if r.outcome == intake::Outcome::Failed {
         return Err(ApiError::bad_request("We couldn't read your resume file. Please try a PDF or Word file."));
+    }
+    if let (false, Some(cid)) = (answers.is_empty(), r.candidate_id) {
+        sqlx::query("UPDATE applications SET answers=$1 WHERE job_id=$2 AND candidate_id=$3 AND org_id=$4")
+            .bind(json!(answers)).bind(job_id).bind(cid).bind(org.id).execute(&st.pool).await?;
     }
     if let (Some(code), Some(cid), true) = (get("ref"), r.candidate_id, f.on("referrals.program")) {
         super::referrals::credit_link(&st, org.id, &code, cid, job_id, r.outcome).await?;

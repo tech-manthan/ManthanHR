@@ -33,7 +33,7 @@ export interface Candidate {
   years_experience?: number | null; skills?: string[]; links: string[]; profile_url: string | null; open_to_work: boolean;
   consent: boolean; consent_at: string | null; notes: string; resume_text: string; created_at: string; source?: string;
 }
-export interface CandidateApp { id: string; job_id: string; job_title: string; score: number; score_detail: ScoreDetail; stage: string }
+export interface CandidateApp { id: string; job_id: string; job_title: string; score: number; score_detail: ScoreDetail; stage: string; answers?: { id: string; question: string; answer: string }[] }
 export interface CandidateFile { id: string; filename: string; content_type: string; size_bytes: number; created_at: string }
 export interface StageChange { at: string; by: string | null; from: string | null; to: string; note?: string }
 
