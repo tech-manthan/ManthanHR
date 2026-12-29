@@ -53,6 +53,9 @@ pub async fn run(st: AppState) {
             if let Err(e) = crate::routes::agency::clear_stale(&st).await {
                 tracing::warn!(error = %e, "could not clear old agency sessions");
             }
+            if let Err(e) = crate::routes::referrals::schedule(&st).await {
+                tracing::warn!(error = %e, "could not update referral bonuses");
+            }
             if let Err(e) = crate::routes::boards::schedule(&st).await {
                 tracing::warn!(error = %e, "could not take down closed jobs' postings");
             }

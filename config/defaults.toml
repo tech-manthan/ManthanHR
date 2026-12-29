@@ -251,3 +251,45 @@ kind = "feature"
 default = false
 admin_editable = true
 description = "Let recruitment agencies sign in, see the jobs you share and put candidates forward"
+
+[flags."analytics.reports"]
+kind = "feature"
+default = true
+admin_editable = true
+description = "Hiring reports: funnel, time to hire, sources, cost per hire, drop-off and interviewer load"
+
+[flags."approvals.jobs"]
+kind = "feature"
+default = false
+admin_editable = true
+description = "New jobs open only after the people you pick approve them"
+
+[flags."approvals.offers"]
+kind = "feature"
+default = true
+admin_editable = true
+description = "Offers go out only after the people you pick approve them"
+
+[flags."offers.letters"]
+kind = "feature"
+default = false
+admin_editable = true
+description = "Offer letters from templates, with approval and the candidate's acceptance or e-signature"
+
+[flags."referrals.program"]
+kind = "feature"
+default = false
+admin_editable = true
+description = "Employee referrals with personal links and bonus tracking"
+
+[flags."referrals.bonus_amount"]
+kind = "config"
+default = 0
+admin_editable = true
+description = "Referral bonus for a hire, in paise (0 for none); the app records it, it doesn't pay it"
+
+[flags."referrals.bonus_after_days"]
+kind = "config"
+default = 90
+admin_editable = true
+description = "Days after the hire before a referral bonus is due"

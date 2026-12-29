@@ -16,6 +16,9 @@ const MAIN: NavDef[] = [
   { to: '/intake', label: 'Intake sources', icon: 'intake', min: 'recruiter' },
   { to: '/agents', label: 'AI agents', icon: 'agents', min: 'recruiter' },
   { to: '/agencies', label: 'Agencies', icon: 'roles', min: 'recruiter', flag: 'agency.portal' },
+  { to: '/reports', label: 'Reports', icon: 'dashboard', min: 'recruiter', flag: 'analytics.reports' },
+  { to: '/approvals', label: 'Approvals', icon: 'check', min: 'interviewer' },
+  { to: '/referrals', label: 'Referrals', icon: 'candidates', flag: 'referrals.program' },
 ];
 const ADMIN: NavDef[] = [
   { to: '/flags', label: 'Feature flags', icon: 'flags', min: 'admin' },

@@ -1,5 +1,7 @@
 pub mod agency;
 pub mod ai;
+pub mod analytics;
+pub mod approvals;
 pub mod boards;
 pub mod applications;
 pub mod auth;
@@ -13,9 +15,11 @@ pub mod jobs;
 pub mod mail;
 pub mod matching;
 pub mod org;
+pub mod offers;
 pub mod outreach;
 pub mod public;
 pub mod recordings;
+pub mod referrals;
 pub mod uploads;
 pub mod whatsapp;
 
@@ -120,6 +124,24 @@ pub fn api() -> Router<AppState> {
         .route("/agencies/{id}/users/{uid}", axum::routing::delete(agency::remove_user))
         .route("/agencies/{id}/jobs", put(agency::set_jobs))
         .route("/agencies/{id}/submissions", get(agency::submissions))
+        .route("/analytics", get(analytics::report))
+        .route("/hiring-costs", get(analytics::list_costs).post(analytics::add_cost))
+        .route("/hiring-costs/{id}", axum::routing::delete(analytics::delete_cost))
+        .route("/approvals", get(approvals::list).post(approvals::request))
+        .route("/approvals/{id}/decide", post(approvals::decide))
+        .route("/offer-templates", get(offers::list_templates).post(offers::create_template))
+        .route("/offer-templates/{id}", put(offers::update_template).delete(offers::delete_template))
+        .route("/applications/{id}/offers", get(offers::list_for_application).post(offers::create))
+        .route("/offers/{id}", patch(offers::update))
+        .route("/offers/{id}/send", post(offers::send))
+        .route("/offers/{id}/withdraw", post(offers::withdraw))
+        .route("/esign", get(offers::get_esign).put(offers::put_esign).delete(offers::delete_esign))
+        .route("/public/offer", post(offers::public_view))
+        .route("/public/offer/respond", post(offers::public_respond))
+        .route("/public/esign/callback", post(offers::callback))
+        .route("/referrals/me", get(referrals::mine))
+        .route("/referrals", get(referrals::all))
+        .route("/referrals/{id}/{action}", post(referrals::set_bonus))
         .route("/agency/join", post(agency::join))
         .route("/agency/login", post(agency::login))
         .route("/agency/logout", post(agency::logout))
@@ -146,6 +168,7 @@ pub fn api() -> Router<AppState> {
         .merge(Router::new()
             .route("/public/careers/{slug}/jobs/{job_id}/apply", post(public::apply))
             .route("/agency/jobs/{id}/submit", post(agency::submit))
+            .route("/referrals/refer", post(referrals::refer))
             .layer(DefaultBodyLimit::max(52 * 1024 * 1024)))
         .merge(Router::new()
             .route("/agent/sessions/{room}/notes", post(ai::agent_note))

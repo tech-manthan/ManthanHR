@@ -4,6 +4,7 @@ import { useSession } from '../session';
 import { ErrorNote, PageHead, useLoad } from '../components/ui';
 import { WhatsAppSettings } from '../components/WhatsApp';
 import { BoardAccounts } from '../components/JobBoards';
+import { OfferSettings } from '../components/Offers';
 import type { Org } from '../types';
 
 export default function Settings() {
@@ -15,6 +16,7 @@ export default function Settings() {
       {can('admin') && <Company onSaved={refresh} />}
       {can('admin') && <WhatsAppSettings />}
       {can('admin') && <BoardAccounts />}
+      {can('admin') && <OfferSettings />}
     </main>
   );
 }

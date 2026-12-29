@@ -23,6 +23,10 @@ import Careers from './pages/Careers';
 import JoinPublic from './pages/JoinPublic';
 import Talent from './pages/Talent';
 import Agencies from './pages/Agencies';
+import Reports from './pages/Reports';
+import Referrals from './pages/Referrals';
+import Approvals from './pages/Approvals';
+import OfferPublic from './pages/OfferPublic';
 import { AgencyHome, AgencyJoin, AgencyLogin } from './pages/AgencyPortal';
 
 // The call screen pulls in the LiveKit library, so it loads only when used.
@@ -50,6 +54,7 @@ export default function App() {
       <Route path="/careers/:slug" element={<Careers />} />
       <Route path="/careers/:slug/jobs/:jobId" element={<Careers />} />
       <Route path="/interview/:token" element={<JoinPublic />} />
+      <Route path="/offer" element={<OfferPublic />} />
       <Route path="/agency" element={<AgencyHome />} />
       <Route path="/agency/login" element={<AgencyLogin />} />
       <Route path="/agency/join" element={<AgencyJoin />} />
@@ -69,6 +74,9 @@ export default function App() {
         <Route path="intake" element={<Intake />} />
         <Route path="agents" element={<Agents />} />
         <Route path="agencies" element={<Agencies />} />
+        <Route path="reports" element={<Reports />} />
+        <Route path="referrals" element={<Referrals />} />
+        <Route path="approvals" element={<Approvals />} />
         <Route path="flags" element={<Flags />} />
         <Route path="roles" element={<Roles />} />
         <Route path="billing" element={<Billing />} />

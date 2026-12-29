@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { useBoot, useSession } from '../session';
+import { WaitingOnMe } from '../components/Approvals';
 import { Avatar, Empty, ErrorNote, Loading, PageHead, Score, useLoad } from '../components/ui';
 import type { Interview, IntakeLog, Job, RankedApp } from '../types';
 import { fmt, sameDay, sourceLabel, stageBadge } from '../util';
@@ -45,6 +46,7 @@ export default function Dashboard() {
       <PageHead title={`${hello}, ${first}`} sub={`Here is where hiring stands today at ${boot.org.name}.`}>
         {can('recruiter') && <Link className="btn" to="/jobs?new=1">New job</Link>}
       </PageHead>
+      <WaitingOnMe />
 
       {data.jobs.length === 0 && (
         <div className="note row wrap"><span className="grow">Add your first job, then upload resumes or share your careers page. ManthanHR ranks every applicant against the job.</span>{can('recruiter') && <Link className="btn sm" to="/jobs?new=1">Add a job</Link>}</div>

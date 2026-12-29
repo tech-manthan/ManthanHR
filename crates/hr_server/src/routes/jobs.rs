@@ -71,7 +71,9 @@ pub async fn create(State(st): State<AppState>, me: CurrentUser, Json(b): Json<J
         return Err(ApiError::limit(format!("Your plan allows {max} open jobs. Close one or move to a bigger plan.")));
     }
     let parsed = hr_core::parse::parse_jd(&b.title, &b.description, &[]);
-    let status = b.status.unwrap_or_else(|| "open".into());
+    let mut status = b.status.unwrap_or_else(|| "open".into());
+    // With job approvals on, a new job starts as a draft until it is approved.
+    if me.flags.on("approvals.jobs") && status == "open" { status = "draft".into(); }
     if !["draft", "open", "closed"].contains(&status.as_str()) {
         return Err(ApiError::bad_request("Status must be draft, open or closed."));
     }
@@ -122,6 +124,10 @@ pub async fn patch(State(st): State<AppState>, me: CurrentUser, Path(id): Path<U
         if !["draft", "open", "closed"].contains(&s.as_str()) {
             return Err(ApiError::bad_request("Status must be draft, open or closed."));
         }
+    }
+    if me.flags.on("approvals.jobs") && cur.status != "open" && p.status.as_deref() == Some("open")
+        && !super::approvals::approved(&st, me.org_id, "job", id).await? {
+        return Err(ApiError::forbidden("This job needs its approvals before it opens. Ask for approval on the job."));
     }
     let mut tx = st.pool.begin().await?;
     let reopening = cur.status == "closed" && p.status.as_deref().map(|s| s != "closed").unwrap_or(false);

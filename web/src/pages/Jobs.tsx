@@ -4,6 +4,7 @@ import { api, download, qs } from '../api';
 import { useBoot, useSession } from '../session';
 import { Confirm, CopyButton, Dialog, Empty, ErrorNote, Loading, PageHead, Tabs, Toggle, useAction, useLoad, useToast } from '../components/ui';
 import { JobPostings } from '../components/JobBoards';
+import { ApprovalChain } from '../components/Approvals';
 import UploadBox from '../components/UploadBox';
 import type { Job } from '../types';
 import { fmt, splitList } from '../util';
@@ -136,6 +137,7 @@ function JobDetail({ job, onChange }: { job: Job; onChange: () => void }) {
           )}
           <Link className="btn" to={`/candidates?job=${job.id}`}>See ranked applicants</Link>
         </div>
+        {flag('approvals.jobs') && job.status !== 'open' && <div className="note col gap8"><span className="strong">This job opens once it is approved.</span><ApprovalChain kind="job" subjectId={job.id} onChange={onChange} /></div>}
         <div className="row wrap gap8">
           <span className="ov">Pipeline</span>
           {stages.length === 0 ? <span className="mu small">No applicants yet</span> : stages.map(([s, n]) => <span key={s} className="bd">{s} {n}</span>)}

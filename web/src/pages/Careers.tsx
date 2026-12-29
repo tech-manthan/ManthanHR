@@ -12,6 +12,9 @@ const where = (j: PublicJob) => [j.location, j.remote ? 'Remote' : null].filter(
 
 export default function Careers() {
   const { slug = '', jobId } = useParams();
+  // A team member's referral link (?ref=) is kept while the person looks around.
+  const ref = new URLSearchParams(window.location.search).get('ref');
+  if (ref && /^[A-Za-z0-9]{6,20}$/.test(ref)) sessionStorage.setItem(`manthanhr.ref.${slug}`, ref);
   return jobId ? <JobPage slug={slug} jobId={jobId} /> : <JobList slug={slug} />;
 }
 
@@ -92,6 +95,8 @@ function JobPage({ slug, jobId }: { slug: string; jobId: string }) {
     fd.append('consent', 'true');
     if (wa) fd.append('whatsapp_opt_in', 'true');
     if (source) fd.append('source', source);
+    const ref = sessionStorage.getItem(`manthanhr.ref.${slug}`);
+    if (ref) fd.append('ref', ref);
     fd.append('resume', file);
     setBusy(true);
     try {

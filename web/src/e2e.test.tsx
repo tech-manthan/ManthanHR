@@ -83,7 +83,12 @@ run('every screen against a real server', () => {
     seed.guest = guest ? String(guest.link).split('/interview/')[1] : '';
     localStorage.setItem('manthanhr.server', URL!);
     localStorage.setItem('manthanhr.token', s.token);
-    for (const f of ['agency.portal', 'outreach.whatsapp', 'jobs.multiposting']) await call('PUT', `/flags/${f}`, s.token, { value: true });
+    for (const f of ['agency.portal', 'outreach.whatsapp', 'jobs.multiposting', 'offers.letters', 'referrals.program']) await call('PUT', `/flags/${f}`, s.token, { value: true });
+    await call('POST', '/offer-templates', s.token, { name: 'Standard', body: 'Dear {{candidate_name}}, we offer you {{job_title}} at Rs {{ctc}}.' });
+    const off = await call('POST', `/applications/${seed.app}/offers`, s.token, { letter: 'Dear {{candidate_name}}, welcome aboard.' });
+    await call('PUT', '/flags/approvals.offers', s.token, { value: false });
+    const sent = await call('POST', `/offers/${off.id}/send`, s.token);
+    seed.offerToken = String(sent.link).split('#')[1];
     const ag = await call('POST', '/agencies', s.token, { name: 'TalentBridge' });
     await call('PUT', `/agencies/${ag.id}/jobs`, s.token, { job_ids: [job.id] });
     const inv = await call('POST', `/agencies/${ag.id}/users`, s.token, { email: `tara-${Date.now()}@agency.example`, name: 'Tara' });
@@ -111,6 +116,11 @@ run('every screen against a real server', () => {
     ['agencies', () => '/agencies', /TalentBridge/],
     ['agency sign-in', () => '/agency/login', /Agency sign-in/],
     ['agency portal', () => '/agency', /Jobs from Acme Test[\s\S]*Backend Engineer/],
+    ['reports', () => '/reports', /Funnel[\s\S]*Where people come from/],
+    ['referrals', () => '/referrals', /Your referral link/],
+    ['approvals', () => '/approvals', /Approvals/],
+    ['offer on the candidate page', () => `/candidates/${seed.cand}`, /Offer letter[\s\S]*welcome aboard/],
+    ['settings for offers', () => '/settings', /Offer letters[\s\S]*E-signature service/],
     ['setup', () => '/setup', /company/i],
     ['careers', () => `/careers/${seed.slug}`, /Backend Engineer/],
     ['careers job', () => `/careers/${seed.slug}/jobs/${seed.job}`, /Apply for this role/],
@@ -125,6 +135,12 @@ run('every screen against a real server', () => {
       expect(el.textContent).toMatch(want);
     }, 15000);
   }
+
+  it('shows the candidate their offer from the private link', async () => {
+    window.location.hash = seed.offerToken;
+    const el = await show('/offer', /welcome aboard/);
+    expect(el.textContent).toMatch(/Your offer from Acme Test[\s\S]*Accept offer/);
+  }, 15000);
 
   it('signs out to the sign-in page without a token', async () => {
     localStorage.removeItem('manthanhr.token');

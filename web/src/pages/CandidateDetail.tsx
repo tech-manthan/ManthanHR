@@ -1,4 +1,5 @@
 import { WhatsAppPanel } from '../components/WhatsApp';
+import { OfferPanel } from '../components/Offers';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, download, qs } from '../api';
@@ -116,6 +117,7 @@ export default function CandidateDetail() {
           </section>
 
           {flag('outreach.whatsapp') && can('recruiter') && <WhatsAppPanel candidateId={c.id} />}
+          {app && flag('offers.letters') && can('recruiter') && <OfferPanel appId={app.id} />}
 
           <section className="card col gap8">
             <h2 className="h3">Privacy</h2>

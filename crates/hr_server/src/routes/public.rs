@@ -124,6 +124,9 @@ pub async fn apply(State(st): State<AppState>, ip: crate::limit::ClientIp, Path(
     if r.outcome == intake::Outcome::Failed {
         return Err(ApiError::bad_request("We couldn't read your resume file. Please try a PDF or Word file."));
     }
+    if let (Some(code), Some(cid), true) = (get("ref"), r.candidate_id, f.on("referrals.program")) {
+        super::referrals::credit_link(&st, org.id, &code, cid, job_id, r.outcome).await?;
+    }
     if let (true, Some(cid)) = (whatsapp_ok, r.candidate_id) {
         sqlx::query("UPDATE candidates SET whatsapp_opt_in=true, whatsapp_opt_in_at=now(), whatsapp_opt_in_how='ticked the box on the careers page' WHERE id=$1 AND org_id=$2")
             .bind(cid).bind(org.id).execute(&st.pool).await?;

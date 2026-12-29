@@ -194,3 +194,8 @@ input:focus, select:focus, textarea:focus, .btn:focus-visible, a:focus-visible {
   .t.stack td.lead { flex: 1 1 100%; }
 }
 @media (min-width: 821px) { .only-mobile { display: none !important; } }
+
+/* Plain data tables (reports). */
+.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
+.tbl th, .tbl td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line2); white-space: nowrap; }
+.tbl th { color: var(--mu, #667085); font-weight: 500; }

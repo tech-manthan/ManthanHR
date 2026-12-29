@@ -169,6 +169,39 @@ it uses.
     agency's ownership period (90 days by default). Someone already in the
     company's system doesn't count as the agency's.
 
+## What's built (the rest of the roadmap)
+
+- **Reports** (`analytics.reports`, on). For any period and job: the
+  funnel (how many reached each stage), time to hire (median and average
+  days), where people come from (applicants, moved forward, interviewed,
+  hired and average score per source, including each job board, agencies
+  and referrals), cost per hire from the hiring costs you enter, where
+  people are turned down, offer acceptance and each interviewer's load
+  (interviews, scorecards handed in and missing).
+- **Approvals.** A recruiter picks one to five people who approve in turn.
+  Nobody approves their own request, and viewers can't approve. With
+  `approvals.jobs` on, new jobs start as drafts and open only once
+  approved. `approvals.offers` (on) does the same for offer letters.
+  What waits on you shows on the dashboard and the Approvals page.
+- **Offer letters** (`offers.letters`, off). Templates with blanks such as
+  `{{ctc}}` and `{{joining_date}}` (the candidate's name, job title,
+  company, location and date fill themselves). An offer can't go out with
+  a blank left or before its approvals. When HR presses Send:
+  - with an e-signature service connected (Leegality, DocuSign or any
+    adapter), the letter goes there and the service asks the candidate to
+    sign; its callback, signed with a secret shown once, records signed or
+    declined;
+  - otherwise the app makes a private link (30 days) for HR to send on,
+    where the candidate reads the letter and accepts by typing their full
+    name, or declines.
+- **Referrals** (`referrals.program`, off). Every team member gets a
+  personal careers link; a new person who applies through it, or whose
+  resume they upload with the person's agreement, is their referral.
+  Someone already in the system doesn't count. On a hire, the bonus set
+  in `referrals.bonus_amount` becomes due after
+  `referrals.bonus_after_days`; an admin marks it paid. ManthanHR records
+  bonuses and pays nothing itself.
+
 ### Not built yet
 
 - A test of call recording with a real LiveKit Egress recorder. The code
@@ -323,6 +356,8 @@ The tests run the real server against the `hr_test` database. They cover:
 - job board feeds and posting, WhatsApp sending and Meta's webhook, and the
   agency portal, against stand-ins for a job board and Meta
   (`tests/phase3.rs`)
+- reports, approvals, offer letters with a stand-in e-signature service,
+  and referrals (`tests/hiring.rs`)
 - row-level security (`tests/row_security.rs`), Gmail and Outlook sign-in
   against stand-ins for Google and Microsoft (`tests/mail_signin.rs`), and
   the meaning match and talent search (`tests/matching.rs`)
