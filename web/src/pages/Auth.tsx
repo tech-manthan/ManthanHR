@@ -38,13 +38,19 @@ export function Login() {
   const [remember, setRemember] = useState(true);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // With two-step sign-in on, the password gives a challenge and the code finishes it.
+  const [challenge, setChallenge] = useState<string | null>(null);
+  const [code, setCode] = useState('');
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true); setErr(null);
     try {
-      const r = await api.publicPost<{ token: string }>('/auth/login', { email, password });
-      await signIn(r.token, remember);
+      const r = challenge
+        ? await api.publicPost<{ token: string }>('/auth/two-step/verify', { challenge, code })
+        : await api.publicPost<{ token?: string; two_step?: boolean; challenge?: string }>('/auth/login', { email, password });
+      if (!r.token && 'challenge' in r && r.challenge) { setChallenge(r.challenge); setPassword(''); setBusy(false); return; }
+      await signIn(r.token!, remember);
       nav(params.get('next') || '/', { replace: true });
     } catch (e) {
       setErr((e as Error).message);
@@ -59,11 +65,16 @@ export function Login() {
           <h1 className="h1">Sign in to ManthanHR</h1>
           <p className="mu">Welcome back. Use your work account.</p>
         </div>
+        {challenge ? <>
+          <label className="f">Code from your authenticator app<input inputMode="numeric" autoComplete="one-time-code" required autoFocus value={code} onChange={(e) => setCode(e.target.value)} /><span className="hint">Or one of your recovery codes, if you don't have your phone.</span></label>
+          <button type="button" className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={() => { setChallenge(null); setCode(''); setErr(null); }}>Start again</button>
+        </> : <>
         <label className="f">Work email<input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
         <label className="f">Password<input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+        </>}
         <label className="check"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />Keep me signed in on this device</label>
         <ErrorNote error={err} />
-        <button className="btn" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+        <button className="btn" disabled={busy}>{busy ? 'Signing in…' : challenge ? 'Check code' : 'Sign in'}</button>
         <p className="mu">New company? <Link to="/signup">Create an account</Link></p>
         <p className="mu small">Forgot your password? Ask your company's ManthanHR admin to set a new one in Roles and audit.</p>
         <ServerLine />

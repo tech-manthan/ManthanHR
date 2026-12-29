@@ -102,6 +102,24 @@ pub const READ_TIME_LIMIT: std::time::Duration = std::time::Duration::from_secs(
 pub async fn extract_text(st: &AppState, filename: &str, bytes: Vec<u8>) -> anyhow::Result<String> {
     let ext = filename.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
     let _turn = READERS.acquire().await?;
+    // A photo of a resume goes straight to text recognition.
+    if crate::ocr::is_image(&ext) {
+        return crate::ocr::read(st, &ext, &bytes).await;
+    }
+    // A PDF that is only pictures of pages has almost no text in it.
+    let scan_copy = (ext == "pdf" && st.settings.ocr).then(|| bytes.clone());
+    let text = extract_plain(st, &ext, bytes).await;
+    if let Some(b) = scan_copy {
+        // A picture-only PDF either gives almost no text or none at all.
+        if text.as_ref().map(|t| crate::ocr::looks_scanned(t)).unwrap_or(true) {
+            if let Ok(t) = crate::ocr::read(st, "pdf", &b).await { return Ok(t); }
+        }
+    }
+    text
+}
+
+async fn extract_plain(st: &AppState, ext: &str, bytes: Vec<u8>) -> anyhow::Result<String> {
+    let ext = ext.to_string();
     if let Some(program) = &st.settings.parse_program {
         // Plain text needs no reader of its own.
         if !matches!(ext.as_str(), "txt" | "md" | "") {

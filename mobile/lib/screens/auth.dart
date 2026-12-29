@@ -85,13 +85,20 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _code = TextEditingController();
+  String? _challenge;
   String? _err;
   bool _busy = false;
 
   Future<void> _go() async {
     setState(() { _busy = true; _err = null; });
     try {
-      await widget.session.signIn(_email.text.trim(), _password.text);
+      if (_challenge != null) {
+        await widget.session.verifyCode(_challenge!, _code.text.trim());
+      } else {
+        final c = await widget.session.signIn(_email.text.trim(), _password.text);
+        if (c != null) { _password.clear(); setState(() => _challenge = c); return; }
+      }
       if (widget.session.boot == null) setState(() => _err = widget.session.error ?? "Couldn't sign in.");
     } catch (e) {
       setState(() => _err = '$e');
@@ -105,12 +112,17 @@ class _LoginScreenState extends State<LoginScreen> {
         title: 'Sign in',
         sub: 'Using ${Api.instance.server ?? 'your server'}',
         children: [
-          TextField(controller: _email, keyboardType: TextInputType.emailAddress, autocorrect: false, autofillHints: const [AutofillHints.email], decoration: const InputDecoration(labelText: 'Work email')),
-          const SizedBox(height: 12),
-          TextField(controller: _password, obscureText: true, autofillHints: const [AutofillHints.password], decoration: const InputDecoration(labelText: 'Password'), onSubmitted: (_) => _go()),
+          if (_challenge != null) ...[
+            TextField(controller: _code, keyboardType: TextInputType.number, autofocus: true, autofillHints: const [AutofillHints.oneTimeCode], decoration: const InputDecoration(labelText: 'Code from your authenticator app', helperText: 'Or one of your recovery codes'), onSubmitted: (_) => _go()),
+            TextButton(onPressed: () => setState(() { _challenge = null; _code.clear(); _err = null; }), child: const Text('Start again')),
+          ] else ...[
+            TextField(controller: _email, keyboardType: TextInputType.emailAddress, autocorrect: false, autofillHints: const [AutofillHints.email], decoration: const InputDecoration(labelText: 'Work email')),
+            const SizedBox(height: 12),
+            TextField(controller: _password, obscureText: true, autofillHints: const [AutofillHints.password], decoration: const InputDecoration(labelText: 'Password'), onSubmitted: (_) => _go()),
+          ],
           if (_err != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_err!, style: const TextStyle(color: Color(0xFFB42318)))),
           const SizedBox(height: 16),
-          FilledButton(onPressed: _busy ? null : _go, child: Text(_busy ? 'Signing in…' : 'Sign in')),
+          FilledButton(onPressed: _busy ? null : _go, child: Text(_busy ? 'Signing in…' : _challenge != null ? 'Check code' : 'Sign in')),
           TextButton(onPressed: widget.onChangeServer, child: const Text('Use another server')),
           const Text('Forgot your password? Ask your ManthanHR admin to set a new one.', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 12)),
         ],

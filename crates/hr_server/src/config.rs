@@ -79,6 +79,13 @@ pub struct Settings {
     pub parse_program: Option<PathBuf>,
     /// Interview recordings are turned into adaptive streams with ffmpeg.
     pub ffmpeg: String,
+    /// Read scanned resumes with Tesseract (and pdftoppm for PDFs).
+    pub ocr: bool,
+    pub tesseract: String,
+    pub pdftoppm: String,
+    /// Tesseract languages, such as eng+hin.
+    pub ocr_languages: String,
+    pub ocr_memory_mb: u64,
     pub ffprobe: String,
     /// Each ffmpeg run may use at most this much memory and this many
     /// seconds (one run encodes one minute of one quality).
@@ -189,6 +196,11 @@ impl Default for Settings {
             microsoft_login_url: "https://login.microsoftonline.com".into(),
             graph_api_url: "https://graph.microsoft.com".into(),
             whatsapp_api_url: "https://graph.facebook.com/v21.0".into(),
+            ocr: false,
+            tesseract: "tesseract".into(),
+            pdftoppm: "pdftoppm".into(),
+            ocr_languages: "eng+hin".into(),
+            ocr_memory_mb: 1024,
             razorpay_key_id: String::new(),
             razorpay_key_secret: String::new(),
             razorpay_webhook_secret: String::new(),
@@ -228,6 +240,10 @@ impl Settings {
             s.open_signup = v == "true" || v == "1" || s.signup_first_only;
         }
         if let Some(v) = env("HR_AGENT_SECRET") { s.agent_secret = v; }
+        if let Some(v) = env("HR_OCR") { s.ocr = v == "true" || v == "1"; }
+        if let Some(v) = env("HR_TESSERACT") { s.tesseract = v; }
+        if let Some(v) = env("HR_PDFTOPPM") { s.pdftoppm = v; }
+        if let Some(v) = env("HR_OCR_LANGUAGES") { s.ocr_languages = v; }
         if let Some(v) = env("HR_RAZORPAY_KEY_ID") { s.razorpay_key_id = v; }
         if let Some(v) = env("HR_RAZORPAY_KEY_SECRET") { s.razorpay_key_secret = v; }
         if let Some(v) = env("HR_RAZORPAY_WEBHOOK_SECRET") { s.razorpay_webhook_secret = v; }

@@ -7,13 +7,13 @@ export interface Org {
   id: string; name: string; slug: string; plan: string; privacy_email: string; retention_days: number;
   consent_text: string; brand_color: string; about: string; setup_complete: boolean; created_at: string;
 }
-export interface Me { id: string; email: string; name: string; role: Role }
+export interface Me { id: string; email: string; name: string; role: Role; two_step?: boolean; two_step_setup_needed?: boolean }
 export interface Bootstrap {
   api_version: number; careers_url: string; org: Org; user: Me; roles: Role[]; stages: string[];
   flags: Record<string, any>;
   permissions: { erase_candidates: boolean; export: boolean; manage_company: boolean; manage_jobs: boolean; move_candidates: boolean; view_audit: boolean };
 }
-export interface User { id: string; email: string; name: string; role: Role; active: boolean; created_at: string }
+export interface User { id: string; email: string; name: string; role: Role; active: boolean; created_at: string; two_step?: boolean }
 export interface Flag { key: string; value: any; default: any; company_value: any; editable: boolean; kind: string; source: string; description: string }
 
 export interface Job {

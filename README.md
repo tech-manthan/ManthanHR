@@ -267,7 +267,39 @@ it uses.
   needs the company's own API access, and a small adapter (an n8n workflow
   is enough) turns ManthanHR's one JSON format into that system's API.
 
+- **Scanned resumes.** Photos of a resume (PNG, JPEG, WebP, TIFF) and PDFs
+  that are only pictures of pages are read with Tesseract text recognition
+  (and Poppler's `pdftoppm` for PDFs), in English and Hindi. Turn it on
+  with `HR_OCR=true`; the Docker image has both programs and turns it on.
+  They run like ffmpeg does: no environment, a memory and time limit, the
+  first five pages only, and a folder of their own that is removed after.
+  A picture's type is checked by its bytes. Mail intake and ZIPs still
+  take only documents, since pictures there are mostly logos, signatures
+  and headshots.
+- **Hindi for candidates.** The careers page, the candidate's own page,
+  picking a time, tests, the reference form and the offer letter page can
+  be read in English or Hindi; people pick it at the top, and a phone set
+  to Hindi starts in Hindi. `careers.languages` sets which are offered.
+  The team's own screens are in English. The words a company writes
+  itself (job descriptions, the privacy notice, offer letters) stay as
+  written.
+- **Two-step sign-in** (`security.two_step`, on). Anyone can turn on a
+  code from an authenticator app (Google Authenticator, Microsoft
+  Authenticator, 1Password) in Settings and gets ten one-time recovery
+  codes. Each code works once; five wrong tries end the attempt, and other
+  devices are signed out when it's turned on. With
+  `security.two_step_required`, everyone in the company has to set it up
+  before using the app. An admin can reset it for someone who lost their
+  phone, from Team; the change history records it. The phone app takes the
+  code when signing in, and sends people to the web or desktop app to set
+  it up.
+
 ### Not built yet
+
+- Calendar sync with Google Calendar or Outlook (reading free and busy
+  times, and putting interviews on interviewers' calendars). Interview
+  times are picked from ManthanHR's own interviews only.
+- Hindi for the team's own screens, and other Indian languages.
 
 - A test of call recording with a real LiveKit Egress recorder. The code
   for it is built and tested against LiveKit's documented API with stand-ins;
@@ -427,6 +459,8 @@ The tests run the real server against the `hr_test` database. They cover:
   references and background checks (`tests/candidate_side.rs`)
 - billing against stand-ins for Razorpay and Stripe, licences,
   white-label and the HR system hand-over (`tests/business.rs`)
+- scanned resumes read by text recognition (`tests/scans.rs`, needs
+  tesseract and pdftoppm) and two-step sign-in (`tests/two_step.rs`)
 - row-level security (`tests/row_security.rs`), Gmail and Outlook sign-in
   against stand-ins for Google and Microsoft (`tests/mail_signin.rs`), and
   the meaning match and talent search (`tests/matching.rs`)

@@ -27,6 +27,7 @@ pub mod recordings;
 pub mod referrals;
 pub mod selfservice;
 pub mod uploads;
+pub mod twostep;
 pub mod whatsapp;
 
 use crate::state::AppState;
@@ -45,6 +46,12 @@ pub fn api() -> Router<AppState> {
         .route("/auth/login", post(auth::login))
         .route("/auth/logout", post(auth::logout))
         .route("/auth/password", post(auth::change_password))
+        .route("/auth/two-step", get(twostep::status))
+        .route("/auth/two-step/verify", post(twostep::verify))
+        .route("/auth/two-step/setup", post(twostep::setup))
+        .route("/auth/two-step/confirm", post(twostep::confirm))
+        .route("/auth/two-step/off", post(twostep::turn_off))
+        .route("/users/{id}/two-step/reset", post(twostep::admin_reset))
         .route("/bootstrap", get(auth::bootstrap))
         .route("/org", get(org::get_org).patch(org::patch_org))
         .route("/org/webhook-secret", get(org::webhook_secret))

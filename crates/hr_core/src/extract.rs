@@ -6,7 +6,16 @@ use std::io::{Cursor, Read};
 use std::path::Path;
 use std::sync::LazyLock;
 
-pub const RESUME_EXTENSIONS: &[&str] = &["pdf", "docx", "txt", "md", "rtf"];
+/// Files taken as resumes. Pictures (photos or scans) are read by the
+/// server's text recognition, when it has it.
+pub const RESUME_EXTENSIONS: &[&str] = &["pdf", "docx", "txt", "md", "rtf", "png", "jpg", "jpeg", "webp", "tif", "tiff"];
+
+/// A resume that is a document, not a picture. Mail intake takes only
+/// these, since pictures in mail are mostly logos and signatures.
+pub fn is_document_resume(path: &Path) -> bool {
+    is_resume_file(path) && path.extension().and_then(|e| e.to_str())
+        .map(|e| matches!(e.to_lowercase().as_str(), "pdf" | "docx" | "txt" | "md" | "rtf")).unwrap_or(false)
+}
 
 pub fn is_resume_file(path: &Path) -> bool {
     path.extension()

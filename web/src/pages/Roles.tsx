@@ -36,7 +36,7 @@ export default function Roles() {
         <ErrorNote error={users.error} retry={users.reload} />
         {users.loading && !users.data ? <Loading /> : (
           <div className="scroll-x"><table className="t stack">
-            <thead><tr><th>Person</th><th>Role</th><th>Status</th><th>Added</th></tr></thead>
+            <thead><tr><th>Person</th><th>Role</th><th>Status</th><th>Two-step</th><th>Added</th></tr></thead>
             <tbody>{(users.data || []).map((u) => {
               const self = u.id === boot?.user.id;
               const editable = admin && !self && RANK[u.role] <= myRank;
@@ -47,6 +47,7 @@ export default function Roles() {
                     {ROLES.filter(([r]) => RANK[r] <= myRank).map(([r, l]) => <option key={r} value={r}>{l}</option>)}
                   </select> : ROLES.find(([r]) => r === u.role)?.[1]}</td>
                   <td>{editable ? <button className="btn s sm" disabled={busy} onClick={() => run(async () => { await api.patch(`/users/${u.id}`, { active: !u.active }); users.reload(); }, u.active ? 'Turned off. They are signed out.' : 'Turned back on')}>{u.active ? 'Turn off' : 'Turn on'}</button> : <span className={u.active ? 'bd g' : 'bd'}>{u.active ? 'Active' : 'Off'}</span>}</td>
+                  <td className="small">{u.two_step ? <>{'On '}{editable && <button className="btn ghost sm" disabled={busy} onClick={() => { if (confirm(`Reset two-step sign-in for ${u.name}? They'll be signed out and set it up again.`)) run(async () => { await api.post(`/users/${u.id}/two-step/reset`, {}); users.reload(); }, 'Reset. They are signed out.'); }}>Reset</button>}</> : <span className="mu">Off</span>}</td>
                   <td className="small">{fmt.date(u.created_at)}</td>
                 </tr>
               );

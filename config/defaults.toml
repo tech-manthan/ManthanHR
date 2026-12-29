@@ -360,3 +360,21 @@ kind = "feature"
 default = false
 admin_editable = true
 description = "Send hired people to Keka, Zoho People or Darwinbox, and bring departments and managers back"
+
+[flags."careers.languages"]
+kind = "config"
+default = ["en", "hi"]
+admin_editable = true
+description = "Languages candidates can pick on the careers page and their private pages (en, hi)"
+
+[flags."security.two_step"]
+kind = "feature"
+default = true
+admin_editable = true
+description = "People can turn on two-step sign-in with an authenticator app"
+
+[flags."security.two_step_required"]
+kind = "feature"
+default = false
+admin_editable = true
+description = "Everyone in the company must set up two-step sign-in before using the app"

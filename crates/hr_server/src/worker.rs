@@ -317,7 +317,7 @@ pub fn resumes_in_message(raw: &[u8]) -> Vec<MailResume> {
     let mut out = vec![];
     for part in msg.attachments() {
         let Some(name) = part.attachment_name() else { continue };
-        if !hr_core::extract::is_resume_file(std::path::Path::new(name)) {
+        if !hr_core::extract::is_document_resume(std::path::Path::new(name)) {
             continue;
         }
         out.push(MailResume { subject: subject.clone(), from_name: from_name.clone(), from_email: from_email.clone(), filename: name.to_string(), bytes: part.contents().to_vec() });

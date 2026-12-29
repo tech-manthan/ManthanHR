@@ -170,6 +170,14 @@ impl FromRequestParts<AppState> for CurrentUser {
         let (id, org_id, email, name, role, plan) = row.ok_or_else(ApiError::unauthorized)?;
         let role = Role::parse(&role).ok_or_else(ApiError::unauthorized)?;
         let flags = flags::resolve(&st.pool, &st.flags, org_id, &plan, Some(id)).await?;
+        // A company that requires two-step sign-in lets people who haven't set
+        // it up reach only the setup screens.
+        if flags.on("security.two_step_required") {
+            let path = parts.extensions.get::<axum::extract::OriginalUri>().map(|u| u.0.path().to_string()).unwrap_or_else(|| parts.uri.path().to_string());
+            if !crate::routes::twostep::allowed_before_setup(&path) && !crate::routes::twostep::is_on(st, id).await? {
+                return Err(ApiError::new(axum::http::StatusCode::FORBIDDEN, "two_step_setup_needed", "Your company requires two-step sign-in. Set it up to carry on."));
+            }
+        }
         Ok(CurrentUser { id, org_id, email, name, role, plan, token, flags })
     }
 }

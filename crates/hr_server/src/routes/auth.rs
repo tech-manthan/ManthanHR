@@ -118,6 +118,10 @@ pub async fn login(State(st): State<AppState>, ip: crate::limit::ClientIp, Json(
         return Err(ApiError::forbidden("This account has been switched off by your company's admin."));
     }
     st.limits.clear(&key);
+    // With two-step sign-in on, the password only earns a short-lived challenge.
+    if super::twostep::is_on(&st, id).await? {
+        return Ok(Json(json!({ "two_step": true, "challenge": super::twostep::challenge(&st, id).await? })));
+    }
     let token = auth::new_session(&st, id).await?;
     Ok(Json(json!({ "token": token })))
 }
@@ -156,9 +160,11 @@ pub async fn change_password(State(st): State<AppState>, me: CurrentUser, Json(b
 pub async fn bootstrap(State(st): State<AppState>, me: CurrentUser) -> ApiResult<Json<Value>> {
     let org: OrgRow = sqlx::query_as(&format!("SELECT {ORG_COLS} FROM orgs WHERE id=$1")).bind(me.org_id).fetch_one(&st.pool).await?;
     let stages = me.flags.list("pipeline.stages");
+    let two_step = super::twostep::is_on(&st, me.id).await?;
     Ok(Json(json!({
         "api_version": 1,
-        "user": { "id": me.id, "email": me.email, "name": me.name, "role": me.role.as_str() },
+        "user": { "id": me.id, "email": me.email, "name": me.name, "role": me.role.as_str(), "two_step": two_step,
+                  "two_step_setup_needed": me.flags.on("security.two_step_required") && !two_step },
         "org": org,
         "flags": me.flags.values,
         "stages": stages,

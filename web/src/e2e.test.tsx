@@ -170,6 +170,20 @@ run('every screen against a real server', () => {
     }, 15000);
   }
 
+  it('shows the careers page in Hindi when the person picks it', async () => {
+    localStorage.setItem('manthanhr.lang', 'hi');
+    try {
+      const el = await show(`/careers/${seed.slug}`, /काम करें/);
+      expect(el.textContent).toMatch(/Acme Test में काम करें[\s\S]*पद देखें/);
+      expect(el.querySelector('select[aria-label="भाषा"]')).toBeTruthy();
+    } finally { localStorage.removeItem('manthanhr.lang'); }
+  }, 15000);
+
+  it('offers two-step sign-in in settings', async () => {
+    const el = await show('/settings', /Two-step sign-in/);
+    expect(el.textContent).toMatch(/Two-step sign-in[\s\S]*Set up two-step sign-in/);
+  }, 15000);
+
   it('signs out to the sign-in page without a token', async () => {
     localStorage.removeItem('manthanhr.token');
     const el = await show('/jobs');

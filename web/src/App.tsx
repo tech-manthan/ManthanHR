@@ -1,4 +1,5 @@
 import React, { lazy, Suspense } from 'react';
+import { TwoStepRequired } from './components/TwoStep';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useSession } from './session';
 import { Loading, ErrorNote } from './components/ui';
@@ -41,6 +42,7 @@ function Private({ children }: { children: React.ReactNode }) {
   if (loading) return <Loading label="Opening ManthanHR" />;
   if (error && !boot) return <div className="page"><ErrorNote error={error} retry={refresh} /></div>;
   if (!boot) return loc.pathname === '/' ? <DomainOrLogin /> : <Navigate to={`/login?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />;
+  if (boot.user.two_step_setup_needed) return <TwoStepRequired />;
   if (!boot.org.setup_complete && boot.user.role === 'owner' && loc.pathname !== '/setup' && !sessionStorage.getItem('manthanhr.skipSetup')) {
     return <Navigate to="/setup" replace />;
   }

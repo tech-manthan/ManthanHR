@@ -76,7 +76,7 @@ function ReferFriend({ jobs, onDone }: { jobs: Job[]; onDone: () => void }) {
           <input className="in grow" type="email" placeholder="Email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} aria-label="Email" />
           <input className="in grow" type="tel" placeholder="Phone" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} aria-label="Phone" />
         </div>
-        <input type="file" required accept=".pdf,.docx,.doc,.rtf,.txt" onChange={(e) => setFile(e.target.files?.[0] || null)} aria-label="Resume" />
+        <input type="file" required accept=".pdf,.docx,.doc,.rtf,.txt,.png,.jpg,.jpeg,.webp" onChange={(e) => setFile(e.target.files?.[0] || null)} aria-label="Resume" />
         <label className="check"><input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />My friend agreed to be referred and to share their resume</label>
         <button className="btn s" style={{ alignSelf: 'flex-start' }} disabled={busy || !agreed}>Refer</button>
         {msg && <p className="small">{msg}</p>}

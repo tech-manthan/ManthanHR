@@ -32,6 +32,7 @@ async fn company_json(st: &AppState, org: &OrgRow, f: &flags::Resolved) -> ApiRe
         "name": org.name, "about": org.about, "brand_color": org.brand_color, "slug": org.slug,
         "logo_url": (wl && logo.is_some()).then(|| format!("/api/v1/public/logo/{}", org.slug)),
         "hide_powered_by": wl && hide,
+        "languages": f.list("careers.languages").into_iter().filter(|l| matches!(l.as_str(), "en" | "hi")).collect::<Vec<_>>(),
     }))
 }
 

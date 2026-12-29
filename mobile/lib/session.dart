@@ -38,11 +38,24 @@ class Session extends ChangeNotifier {
     }
   }
 
-  Future<void> signIn(String email, String password) async {
+  /// Returns a challenge when the account has two-step sign-in on: the code
+  /// from the authenticator app then goes to [verifyCode].
+  Future<String?> signIn(String email, String password) async {
     final r = await Api.instance.request('POST', '/auth/login', body: {'email': email, 'password': password}, auth: false);
+    if (r['token'] == null && r['challenge'] is String) return r['challenge'] as String;
+    await Api.instance.setToken(r['token'] as String);
+    await refresh();
+    return null;
+  }
+
+  Future<void> verifyCode(String challenge, String code) async {
+    final r = await Api.instance.request('POST', '/auth/two-step/verify', body: {'challenge': challenge, 'code': code}, auth: false);
     await Api.instance.setToken(r['token'] as String);
     await refresh();
   }
+
+  /// The company requires two-step sign-in and this person hasn't set it up.
+  bool get twoStepSetupNeeded => (boot?['user'] as Map?)?['two_step_setup_needed'] == true;
 
   Future<void> signOut() async {
     try {

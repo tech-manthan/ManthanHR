@@ -61,7 +61,7 @@ pub fn unzip_resumes_limited(bytes: &[u8], max_total: u64) -> Result<Vec<(String
         if f.is_dir() || f.is_symlink() { continue; }
         let full = f.name().map_err(|e| e.to_string())?.to_string();
         let name = full.rsplit(['/', '\\']).next().unwrap_or("").to_string();
-        if name.starts_with('.') || name.starts_with("__") || !hr_core::extract::is_resume_file(std::path::Path::new(&name)) {
+        if name.starts_with('.') || name.starts_with("__") || !hr_core::extract::is_document_resume(std::path::Path::new(&name)) {
             continue;
         }
         if total.saturating_add(f.size()) > max_total {

@@ -155,7 +155,7 @@ pub fn find_program(name: &str) -> Result<PathBuf> {
     Err(anyhow!("{name} not found"))
 }
 
-fn limited(program: &Path, memory_mb: u64, cpu_seconds: u64) -> tokio::process::Command {
+pub(crate) fn limited(program: &Path, memory_mb: u64, cpu_seconds: u64) -> tokio::process::Command {
     let mut cmd = tokio::process::Command::new(program);
     cmd.env_clear()
         .stdin(std::process::Stdio::null())
@@ -183,7 +183,7 @@ fn limited(program: &Path, memory_mb: u64, cpu_seconds: u64) -> tokio::process::
     cmd
 }
 
-async fn run(mut cmd: tokio::process::Command, wall: Duration, what: &str) -> Result<Vec<u8>> {
+pub(crate) async fn run(mut cmd: tokio::process::Command, wall: Duration, what: &str) -> Result<Vec<u8>> {
     let child = cmd.spawn().with_context(|| format!("could not start {what}"))?;
     let out = match tokio::time::timeout(wall, child.wait_with_output()).await {
         Ok(r) => r?,

@@ -29,6 +29,8 @@ pub struct UserRow {
     pub role: String,
     pub active: bool,
     pub created_at: DateTime<Utc>,
+    /// Two-step sign-in is on.
+    pub two_step: bool,
 }
 
 #[derive(Debug, Clone, Serialize, FromRow)]
@@ -93,7 +95,7 @@ pub struct CandidateRow {
 pub const CANDIDATE_COLS: &str = "id, org_id, name, email, phone, location, years_experience, skills, resume_text, profile_url, links, open_to_work, consent, consent_at, source, notes, created_at, updated_at";
 pub const JOB_COLS: &str = "id, org_id, title, description, required_skills, nice_skills, min_years, location, remote, employment_type, status, on_careers_page, created_by, created_at, updated_at, department, hiring_manager";
 pub const ORG_COLS: &str = "id, name, slug, plan, privacy_email, retention_days, consent_text, brand_color, about, setup_complete, created_at";
-pub const USER_COLS: &str = "id, org_id, email, name, role, active, created_at";
+pub const USER_COLS: &str = "id, org_id, email, name, role, active, created_at, EXISTS (SELECT 1 FROM user_totp t WHERE t.user_id = users.id AND t.confirmed_at IS NOT NULL) AS two_step";
 
 impl CandidateRow {
     pub fn to_core(&self) -> hr_core::Candidate {

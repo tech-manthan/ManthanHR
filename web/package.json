@@ -11,8 +11,10 @@
     "test:e2e": "vitest run src/e2e.test.tsx"
   },
   "dependencies": {
+    "@types/qrcode": "^1.5.6",
     "hls.js": "^1.7.5",
     "livekit-client": "^2.26.3",
+    "qrcode": "^1.5.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^7.18.8"

@@ -139,7 +139,7 @@ function Submit({ job, onClose, onDone }: { job: AJob; onClose: () => void; onDo
             <label className="f grow">Email<input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></label>
             <label className="f grow">Phone<input type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></label>
           </div>
-          <label className="f">Resume<input required type="file" accept=".pdf,.docx,.doc,.rtf,.txt" onChange={(e) => setFile(e.target.files?.[0] || null)} /></label>
+          <label className="f">Resume<input required type="file" accept=".pdf,.docx,.doc,.rtf,.txt,.png,.jpg,.jpeg,.webp" onChange={(e) => setFile(e.target.files?.[0] || null)} /></label>
           <label className="check"><input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />The candidate agreed to be put forward for this job</label>
           <ErrorNote error={err} />
           <button className="btn" style={{ alignSelf: 'flex-start' }} disabled={busy || !agreed}>{busy ? 'Sending…' : 'Send'}</button>

@@ -51,6 +51,13 @@ class _ManthanHRAppState extends State<ManthanHRApp> {
               setState(() {});
             });
           }
+          if (widget.session.twoStepSetupNeeded) {
+            return Scaffold(body: SafeArea(child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              const Text('Your company requires two-step sign-in. Set it up in ManthanHR on the web or desktop (Settings), then sign in here again.', textAlign: TextAlign.center),
+              const SizedBox(height: 16),
+              FilledButton(onPressed: widget.session.signOut, child: const Text('Sign out')),
+            ]))));
+          }
           return Shell(session: widget.session);
         },
       ),

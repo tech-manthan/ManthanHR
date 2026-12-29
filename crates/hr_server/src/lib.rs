@@ -16,6 +16,8 @@ pub mod livekit;
 pub mod mailoauth;
 pub mod llm;
 pub mod net;
+pub mod ocr;
+pub mod totp;
 pub mod routes;
 pub mod media;
 pub mod s3;

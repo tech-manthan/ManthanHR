@@ -7,6 +7,7 @@ import { BoardAccounts } from '../components/JobBoards';
 import { OfferSettings } from '../components/Offers';
 import { BgvSettings } from '../components/CandidateExtras';
 import { BrandingSettings, HrisSettings } from '../components/Business';
+import { TwoStepSettings } from '../components/TwoStep';
 import type { Org } from '../types';
 
 export default function Settings() {
@@ -15,6 +16,7 @@ export default function Settings() {
     <main className="page">
       <PageHead title="Settings" sub={boot ? `Signed in as ${boot.user.name} (${boot.user.email})` : undefined} />
       <Password />
+      <TwoStepSettings />
       {can('admin') && <Company onSaved={refresh} />}
       {can('admin') && <WhatsAppSettings />}
       {can('admin') && <BoardAccounts />}
