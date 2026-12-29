@@ -211,7 +211,7 @@ pub async fn export_person(State(st): State<AppState>, me: CurrentUser, Path(id)
         .bind(id).bind(me.org_id).fetch_optional(&st.pool).await?;
     let c = c.ok_or_else(|| ApiError::not_found("Candidate"))?;
     let q = |sql: &'static str| sqlx::query_scalar::<_, Option<Value>>(sql).bind(id).bind(me.org_id);
-    let apps = q("SELECT jsonb_agg(jsonb_build_object('job', j.title, 'stage', a.stage, 'applied_at', a.created_at)) FROM applications a JOIN jobs j ON j.id=a.job_id WHERE a.candidate_id=$1 AND a.org_id=$2").fetch_one(&st.pool).await?;
+    let apps = q("SELECT jsonb_agg(jsonb_build_object('job', j.title, 'stage', a.stage, 'applied_at', a.created_at, 'answers', a.answers)) FROM applications a JOIN jobs j ON j.id=a.job_id WHERE a.candidate_id=$1 AND a.org_id=$2").fetch_one(&st.pool).await?;
     let files = q("SELECT jsonb_agg(jsonb_build_object('filename', filename, 'added_at', created_at)) FROM candidate_files WHERE candidate_id=$1 AND org_id=$2").fetch_one(&st.pool).await?;
     let sources = q("SELECT jsonb_agg(jsonb_build_object('source', source, 'at', created_at)) FROM candidate_sources WHERE candidate_id=$1 AND org_id=$2").fetch_one(&st.pool).await?;
     let ivs = q("SELECT jsonb_agg(jsonb_build_object('title', i.title, 'starts_at', i.starts_at, 'mode', i.mode)) FROM interviews i JOIN applications a ON a.id=i.application_id WHERE a.candidate_id=$1 AND i.org_id=$2").fetch_one(&st.pool).await?;
@@ -253,11 +253,18 @@ pub async fn offer_times(State(st): State<AppState>, me: CurrentUser, Path(app):
     if slots.iter().any(|s| *s < now + chrono::Duration::minutes(30) || *s > now + chrono::Duration::days(90)) {
         return Err(ApiError::bad_request("Times must be from 30 minutes to 90 days from now."));
     }
+    // Interviewers are checked first, so nobody outside the company is looked up.
+    for uid in &b.interviewer_ids {
+        let ok: Option<(String, bool)> = sqlx::query_as("SELECT role, active FROM users WHERE id=$1 AND org_id=$2").bind(uid).bind(me.org_id).fetch_optional(&st.pool).await?;
+        if !matches!(ok, Some((r, true)) if Role::parse(&r).map(|r| r >= Role::Interviewer).unwrap_or(false)) {
+            return Err(ApiError::bad_request("Each interviewer must be on your team with the interviewer role or higher."));
+        }
+    }
     // Leave out times when the people taking part already have an interview.
     let mut team = b.interviewer_ids.clone();
     team.push(me.id);
     // And times their own calendars (when connected) show as busy.
-    let cal = crate::routes::calendar::busy_blocks(&st, &me.flags, &team, slots[0], *slots.last().unwrap() + chrono::Duration::minutes(duration as i64)).await;
+    let cal = crate::routes::calendar::busy_blocks(&st, &me.flags, me.org_id, &team, slots[0], *slots.last().unwrap() + chrono::Duration::minutes(duration as i64)).await;
     let mut free = vec![];
     let mut calendar_busy = 0;
     for s in &slots {
@@ -272,12 +279,6 @@ pub async fn offer_times(State(st): State<AppState>, me: CurrentUser, Path(app):
     }
     if free.is_empty() {
         return Err(ApiError::bad_request(if calendar_busy > 0 { "Someone taking part is busy at each of those times, on their calendar or with another interview." } else { "Everyone taking part already has an interview at each of those times." }));
-    }
-    for uid in &b.interviewer_ids {
-        let ok: Option<(String, bool)> = sqlx::query_as("SELECT role, active FROM users WHERE id=$1 AND org_id=$2").bind(uid).bind(me.org_id).fetch_optional(&st.pool).await?;
-        if !matches!(ok, Some((r, true)) if Role::parse(&r).map(|r| r >= Role::Interviewer).unwrap_or(false)) {
-            return Err(ApiError::bad_request("Each interviewer must be on your team with the interviewer role or higher."));
-        }
     }
     let token = format!("hrb_{}", crate::mailoauth::random_text(32));
     let id = Uuid::new_v4();
@@ -334,7 +335,7 @@ pub async fn pick(State(st): State<AppState>, ip: crate::limit::ClientIp, Json(b
     let mut team = interviewers.clone();
     team.push(by);
     let end = at + chrono::Duration::minutes(dur as i64);
-    let cal = crate::routes::calendar::busy_blocks(&st, &host.flags, &team, at, end).await;
+    let cal = crate::routes::calendar::busy_blocks(&st, &host.flags, org, &team, at, end).await;
     if crate::routes::calendar::clashes(&cal, at, end) {
         sqlx::query("DELETE FROM booking_slots WHERE id=$1").bind(b.slot_id).execute(&st.pool).await?;
         return Err(ApiError::bad_request("That time is no longer free. Pick another."));

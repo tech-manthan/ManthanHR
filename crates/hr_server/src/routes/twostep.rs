@@ -51,7 +51,7 @@ async fn use_code(st: &AppState, user_id: Uuid, code: &str) -> ApiResult<Option<
     let rc = totp::normalise_recovery(code);
     if rc.len() == 10 {
         let n = sqlx::query("UPDATE user_recovery_codes SET used_at=now() WHERE user_id=$1 AND code_hash=$2 AND used_at IS NULL")
-            .bind(user_id).bind(hash(&rc)).execute(&st.pool).await?.rows_affected();
+            .bind(user_id).bind(code_hash(st, &rc)).execute(&st.pool).await?.rows_affected();
         if n == 1 { return Ok(Some("recovery")); }
     }
     Ok(None)
@@ -124,7 +124,7 @@ pub async fn confirm(State(st): State<AppState>, me: CurrentUser, Json(b): Json<
     sqlx::query("UPDATE user_totp SET confirmed_at=now(), last_step=$1 WHERE user_id=$2").bind(step as i64).bind(me.id).execute(&mut *tx).await?;
     sqlx::query("DELETE FROM user_recovery_codes WHERE user_id=$1").bind(me.id).execute(&mut *tx).await?;
     for c in &codes {
-        sqlx::query("INSERT INTO user_recovery_codes (user_id, org_id, code_hash) VALUES ($1,$2,$3)").bind(me.id).bind(me.org_id).bind(hash(&totp::normalise_recovery(c))).execute(&mut *tx).await?;
+        sqlx::query("INSERT INTO user_recovery_codes (user_id, org_id, code_hash) VALUES ($1,$2,$3)").bind(me.id).bind(me.org_id).bind(code_hash(&st, &totp::normalise_recovery(c))).execute(&mut *tx).await?;
     }
     // Other devices signed in with the password alone are signed out.
     sqlx::query("DELETE FROM sessions WHERE user_id=$1 AND token_hash <> $2").bind(me.id).bind(auth::token_hash(&me.token)).execute(&mut *tx).await?;
@@ -174,5 +174,27 @@ pub async fn admin_reset(State(st): State<AppState>, me: CurrentUser, Path(id): 
 
 /// Paths a person who must set up two-step sign-in can still use.
 pub fn allowed_before_setup(path: &str) -> bool {
-    path.contains("/auth/two-step") || path.ends_with("/bootstrap") || path.ends_with("/auth/logout")
+    let p = path.strip_prefix("/api/v1").unwrap_or(path);
+    matches!(p, "/auth/two-step" | "/auth/two-step/setup" | "/auth/two-step/confirm" | "/bootstrap" | "/auth/logout")
+}
+
+/// Recovery codes are kept as a keyed hash, so a copy of the database alone
+/// isn't enough to try guesses offline.
+fn code_hash(st: &AppState, code: &str) -> String {
+    use hmac::{Hmac, Mac};
+    let mut m = Hmac::<sha2::Sha256>::new_from_slice(&st.secret_key).expect("any key length");
+    m.update(b"recovery-code:");
+    m.update(code.as_bytes());
+    hex::encode(m.finalize().into_bytes())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn only_the_setup_screens_answer_before_setup() {
+        use super::allowed_before_setup as ok;
+        assert!(ok("/api/v1/auth/two-step/setup") && ok("/api/v1/bootstrap") && ok("/auth/logout"));
+        assert!(!ok("/api/v1/jobs") && !ok("/api/v1/auth/two-step/off") && !ok("/api/v1/candidates/auth/two-step"));
+        assert!(!ok("/api/v1/auth/two-step/../../jobs"));
+    }
 }

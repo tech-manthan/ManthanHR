@@ -1,6 +1,6 @@
 # ManthanHR security review
 
-Date: 18 December 2026
+Date: 18 December 2026 (last updated 29 December 2026)
 Scope: the code in this repository (server, web app, desktop app, phone app,
 AI interview agent, Docker files). All attacks were run against a local copy
 of the server on the review machine (127.0.0.1). No public or third-party
@@ -8,17 +8,17 @@ system was touched.
 
 ## Summary
 
-The review found 35 problems over four passes. All 35 are fixed, and each
+The review found 39 problems over five passes. All 39 are fixed, and each
 fix has a test. The known-but-unfixed risks are listed under "Accepted
-risks" and "Still accepted after round 2", with the reason. After the fixes,
-a live attack run of 41 tries against the local server was all blocked, and
+risks" and in each round's own list, with the reason. After the fixes, a
+live attack run of 69 tries against the local server was all blocked, and
 a real three-person video call passed 22 of 22 checks.
 
 | Severity | Found | Fixed |
 |---|---|---|
 | High | 7 | 7 |
-| Medium | 16 | 16 |
-| Low | 12 | 12 |
+| Medium | 17 | 17 |
+| Low | 15 | 15 |
 
 - **First pass (18 December 2026):** H1 to H5, M1 to M7, L1 to L3.
 - **Phone app, real video call and Docker (18 December 2026):** M8 to M10,
@@ -27,6 +27,8 @@ a real three-person video call passed 22 of 22 checks.
   R2-M1 to R2-M5, R2-L1 to R2-L3. See "Round 2" below.
 - **Round 3, large files and recordings (19 December 2026):** R3-M1,
   R3-L1 to R3-L2. See "Large files and recordings" below.
+- **Round 4, the rest of the roadmap (29 December 2026):** R4-M1, R4-L1 to
+  R4-L3. See "Round 4" below.
 
 ## How it was tested
 
@@ -460,6 +462,117 @@ lot of memory while being decoded.
 | When someone withdraws consent during a call, the part recorded before that is kept. | Everyone had agreed when it was recorded. HR can delete it. | Delete it automatically on withdrawal, if a company wants that. |
 | Pieces of a recording on local disk may be cached by a shared cache (a CDN) for the link's life. | Needed to make a CDN work; the cache time ends when the link does. | Don't put a CDN in front, or keep it private. |
 
+## Round 4: the rest of the roadmap (29 December 2026)
+
+This round covers everything built on 29 December: row-level security,
+Gmail and Outlook sign-in, job boards, WhatsApp, the agency portal,
+reports, approvals, offer letters, referrals, the candidate's own page,
+picking interview times, tests, reference and background checks, billing,
+licences, white-label, HR systems, scanned resumes, Hindi pages, two-step
+sign-in, calendars, the careers page builder and talent pool emails. Every
+outside service (Google, Microsoft, Meta, job boards, Razorpay, Stripe,
+e-signature, background checks, HR systems) was replaced by a stand-in on
+the review machine. Nothing outside it was touched.
+
+### What was tried
+
+**In the tests** (`tests/row_security.rs`, `mail_signin.rs`, `phase3.rs`,
+`hiring.rs`, `candidate_side.rs`, `business.rs`, `scans.rs`,
+`two_step.rs`, `calendars.rs`, `careers_builder.rs`, `campaigns.rs`):
+
+- another company reading or changing each new kind of record; a test
+  fails if any table with a company id has no row-level rule
+- sign-in returns with a made-up, reused or expired state, and a wrong
+  PKCE verifier, for mail and calendars
+- webhooks from Meta, Razorpay, Stripe, e-signature and background-check
+  services with no signature, a wrong one, an old timestamp, and the same
+  event twice
+- every private link (candidate page, offer, booking, test, reference,
+  agency invite) with a made-up token, a token of another kind, a used one
+  and an expired one
+- two-step sign-in: wrong codes, a code used twice, a recovery code used
+  twice, five wrong tries, turning it off without the password, the
+  required setting, and an admin reset by someone who isn't an admin
+- the apply form: missing and made-up answers, 80 made-up fields, a PDF
+  renamed to a picture
+- logos that are SVG or HTML renamed to PNG; an HR system address inside
+  the server's own network or at the cloud metadata address
+- talent pool emails to people who said no, were hired, or were emailed
+  recently, asked for by id so the server has to leave them out itself
+
+**Live, against a local server** (`scripts/attack_probe.py`, 28 new tries,
+69 in all): the same against the running server, with stand-in secrets
+set for billing, the private-network guard on and text recognition on.
+All 69 were blocked.
+
+### Medium
+
+**R4-M1. Busy times could be looked up for people in another company.**
+When offering interview times, the interviewers were checked after their
+calendars were read, and the calendar lookup didn't name the company. A
+recruiter who knew the id of someone in another company could tell from
+how many times were left out whether that person was busy.
+*Fix:* interviewers are checked first, and every calendar lookup is for
+the recruiter's own company only.
+*Test:* `offered_times_skip_meetings_on_connected_calendars`, and
+"busy times of another company's people aren't shown" in the attack script.
+
+### Low
+
+**R4-L1. The two-step setup screens were matched too loosely.** When a
+company requires two-step sign-in, people who haven't set it up can reach
+only the setup screens. Those were found by a part of the address, which
+could match more than intended in future.
+*Fix:* an exact list of five addresses.
+*Test:* `only_the_setup_screens_answer_before_setup`.
+
+**R4-L2. Recovery codes were kept as a plain hash.** Someone with a copy of
+the database could try guesses offline.
+*Fix:* they are kept as a hash keyed with the server's secret, which isn't
+in the database.
+*Test:* `codes_guard_sign_in_and_work_once`.
+
+**R4-L3. A scanned PDF could state a huge page size.** Turned into a
+picture, it could fill the disk.
+*Fix:* each page is scaled to at most 2400 pixels, only five pages are
+read, and each file the reader writes is capped.
+*Test:* `photos_and_scanned_pdfs_become_candidates`.
+
+### How the new parts are protected
+
+- **Row-level security:** every table with a company id has a Postgres
+  rule, so a query that forgets to filter by company still sees only that
+  company's rows when the server runs as the `manthanhr_app` role.
+- **Private links** are long random values, kept only as hashes, after
+  `#` in the address so browsers never send them to a server, and each
+  kind starts with its own prefix so one can't be used as another.
+- **Outside services** are reached only at `https://` addresses, through
+  the private-network guard, with keys kept encrypted. Their webhooks are
+  checked for an HMAC signature (and a recent timestamp for Stripe) and
+  each event is handled once.
+- **Payments** happen on Razorpay's or Stripe's own page; ManthanHR never
+  sees a card. Only the owner can start one.
+- **Two-step sign-in** follows RFC 6238; the secret is encrypted, each
+  code works once, and the password alone never gives a session.
+- **Calendars** are read for busy times only, with the narrowest access
+  Google and Microsoft offer.
+- **The careers page and apply form** are stored and shown as plain text;
+  video links must be YouTube or Vimeo over https.
+- **Talent pool emails** are drafts. ManthanHR doesn't send them.
+
+### Accepted risks for the new parts
+
+| Risk | Why it is left | What would fix it |
+|---|---|---|
+| An agency or an employee referring someone learns that the person is already in the company's records. | Needed to tell them it's a duplicate; it's limited per hour and logged. | Say "submitted" either way and sort it out later. |
+| Recruiters can see when colleagues are busy (never what the meetings are). | Needed to pick interview times. | A setting per person. |
+| Agency users don't have two-step sign-in. | They can only submit to the jobs given to them. | The same two-step for agency users. |
+| A self-hosted customer who edits the code can remove the licence check. | True of any software a customer runs. | Nothing short of not giving them the code. |
+| Google's ID token is read without checking its signature. | It comes straight from Google's token address over TLS, which OpenID Connect allows. | Check it against Google's keys too. |
+| Tesseract and pdftoppm run with limits but without a full sandbox, like ffmpeg. | They get only a copy of the file, in a folder of their own, with no environment. | Run the worker in its own container, or add a seccomp sandbox. |
+| A WhatsApp webhook call that names no connected number is answered "ok" and ignored. | Meta expects a quick "ok"; nothing in it is used. | Nothing needed. |
+| `chrono` is now marked unmaintained by RustSec. | A warning only, no known hole. | Watch for a replacement. |
+
 ## What was checked and found sound
 
 - **Company separation:** every query is filtered by company. Covered by
@@ -540,6 +653,16 @@ lot of memory while being decoded.
 - Playback in a real browser or phone. The streams were played end to end
   by ffprobe, and the web player was checked in a test browser that can't
   play video.
+- Any real outside service from round 4: Google and Microsoft sign-in for
+  mail and calendars, Meta's WhatsApp, job boards, Razorpay, Stripe,
+  e-signature and background-check partners, and Keka, Zoho People or
+  Darwinbox. Each was tested against a stand-in that follows its
+  documented API; each needs the company's own account to try for real.
+- Text recognition on real phone photos of resumes (tested with a clean
+  generated scan in English).
+- The Hindi wording by a native speaker.
+- GitHub Actions builds of the desktop app and phone app (the free minutes
+  had run out, so nothing was run there).
 - A test by an outside security firm. This review is not a substitute for
   one before selling to large companies.
 

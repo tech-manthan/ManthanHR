@@ -49,7 +49,8 @@ pub async fn read(st: &AppState, ext: &str, bytes: &[u8]) -> Result<String> {
             let input = dir.join("in.pdf");
             tokio::fs::write(&input, bytes).await?;
             let mut cmd = limited(&pdftoppm, 512, 60);
-            cmd.current_dir(&dir).args(["-r", "200", "-gray", "-png", "-f", "1", "-l", &MAX_PAGES.to_string()]).arg(&input).arg(dir.join("page"));
+            // -scale-to keeps a page with a huge stated size from becoming a huge picture.
+            cmd.current_dir(&dir).args(["-r", "200", "-scale-to", "2400", "-gray", "-png", "-f", "1", "-l", &MAX_PAGES.to_string()]).arg(&input).arg(dir.join("page"));
             run(cmd, Duration::from_secs(90), "the PDF page reader").await?;
             let mut rd = tokio::fs::read_dir(&dir).await?;
             while let Some(e) = rd.next_entry().await? {

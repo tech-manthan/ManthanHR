@@ -130,8 +130,8 @@ pub async fn disconnect(State(st): State<AppState>, me: CurrentUser) -> ApiResul
 }
 
 /// Busy blocks between two times from one person's connected calendar.
-async fn busy_for(st: &AppState, user_id: Uuid, from: DateTime<Utc>, to: DateTime<Utc>) -> anyhow::Result<Option<Vec<(DateTime<Utc>, DateTime<Utc>)>>> {
-    let row: Option<(String, String, String)> = sqlx::query_as("SELECT provider, account_email, refresh_token FROM user_calendars WHERE user_id=$1").bind(user_id).fetch_optional(&st.pool).await?;
+async fn busy_for(st: &AppState, org: Uuid, user_id: Uuid, from: DateTime<Utc>, to: DateTime<Utc>) -> anyhow::Result<Option<Vec<(DateTime<Utc>, DateTime<Utc>)>>> {
+    let row: Option<(String, String, String)> = sqlx::query_as("SELECT provider, account_email, refresh_token FROM user_calendars WHERE user_id=$1 AND org_id=$2").bind(user_id).bind(org).fetch_optional(&st.pool).await?;
     let Some((provider, email, enc)) = row else { return Ok(None) };
     let p = parse_provider(&provider).context("unknown calendar")?;
     let rt = crypto::decrypt(&st.secret_key, &enc)?;
@@ -181,11 +181,11 @@ async fn busy_for(st: &AppState, user_id: Uuid, from: DateTime<Utc>, to: DateTim
 /// read just now) count as free; the caller says so.
 pub struct Busy { pub blocks: Vec<(DateTime<Utc>, DateTime<Utc>)>, pub unread: Vec<Uuid> }
 
-pub async fn busy_blocks(st: &AppState, f: &crate::flags::Resolved, users: &[Uuid], from: DateTime<Utc>, to: DateTime<Utc>) -> Busy {
+pub async fn busy_blocks(st: &AppState, f: &crate::flags::Resolved, org: Uuid, users: &[Uuid], from: DateTime<Utc>, to: DateTime<Utc>) -> Busy {
     let mut b = Busy { blocks: vec![], unread: vec![] };
     if !f.on("interviews.calendar_sync") || to <= from || to - from > Duration::days(62) { return b; }
     for u in users.iter().take(20) {
-        match busy_for(st, *u, from, to).await {
+        match busy_for(st, org, *u, from, to).await {
             Ok(Some(x)) => b.blocks.extend(x),
             Ok(None) => {}
             Err(_) => b.unread.push(*u),
@@ -211,7 +211,7 @@ pub async fn busy(State(st): State<AppState>, me: CurrentUser, Json(b): Json<Bus
     let ids: Vec<(Uuid, String)> = sqlx::query_as("SELECT id, name FROM users WHERE org_id=$1 AND id = ANY($2) AND active").bind(me.org_id).bind(&b.user_ids).fetch_all(&st.pool).await?;
     let mut people = vec![];
     for (id, name) in ids.iter().take(20) {
-        let r = busy_for(&st, *id, b.from, b.to).await;
+        let r = busy_for(&st, me.org_id, *id, b.from, b.to).await;
         people.push(match r {
             Ok(Some(x)) => json!({ "user_id": id, "name": name, "connected": true, "busy": x.iter().map(|(s, e)| json!({ "start": s, "end": e })).collect::<Vec<_>>() }),
             Ok(None) => json!({ "user_id": id, "name": name, "connected": false, "busy": [] }),

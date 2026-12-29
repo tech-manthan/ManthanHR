@@ -145,4 +145,79 @@ check("login guesses are limited", 429 in codes, codes)
 # oversized JSON
 st,v,_=call("POST","/jobs",A,raw=b'{"title":"'+b"x"*(2*1024*1024)+b'"}')
 check("2 MB request refused", st==413, st)
+
+# ---- Round 4: the parts built after round 3 ----
+C,cslug=signup("ProbeC")   # a fresh second company (B's session may have ended above)
+def flag(tok, key, val=True):
+    return call("PUT", f"/flags/{key}", tok, {"value": val})[0]
+for k in ["candidates.self_service", "agency.portal", "outreach.whatsapp", "integrations.hris", "interviews.self_booking"]:
+    flag(A, k)
+# private links with made-up tokens
+for path, body in [("/public/me", {"token": "hrc_" + "x"*43}), ("/public/offer", {"token": "hro_" + "x"*43}),
+                   ("/public/book", {"token": "hrb_" + "x"*43}), ("/public/test", {"token": "hrt_" + "x"*43}),
+                   ("/public/reference", {"token": "hrr_" + "x"*43}), ("/public/me", {"token": A})]:
+    st,v,_=call("POST",path,body=body)
+    check(f"{path} refuses a made-up or wrong-kind token", st in (400,401,404), (st,v))
+# staff and agency tokens don't cross over
+st,v,_=call("GET","/agency/me",A)
+check("a staff token can't open the agency portal", st in (401,403), st)
+st,v,_=call("POST","/agency/login",body={"company":aslug,"email":"nobody@agency.example","password":"wrong wrong wrong"})
+check("agency sign-in with a wrong password refused", st in (401,429), st)
+# two-step sign-in
+st,v,_=call("POST","/auth/two-step/verify",body={"challenge":"hr2_"+"x"*43,"code":"123456"})
+check("two-step check refuses a made-up challenge", st==401, st)
+st,v,_=call("GET","/users",A)
+# signed webhooks without signatures
+for path, hdr in [("/public/billing/razorpay", {"x-razorpay-signature":"00"}), ("/public/billing/stripe", {"stripe-signature":"t=1,v1=00"}),
+                  ("/public/esign/callback", {"x-signature":"sha256=00"}),
+                  ("/public/checks/callback", {"x-signature":"sha256=00"})]:
+    st,v,_=call("POST",path,raw=b'{"event":"subscription.activated","payload":{}}',headers=hdr)
+    check(f"{path} refuses an unsigned or wrongly signed call", st in (400,401,403,404,503), (st,v))
+st,v,_=call("POST","/public/whatsapp/webhook",raw=b'{"entry":[{"changes":[{"value":{"metadata":{"phone_number_id":"1"},"messages":[{"from":"919999999999","text":{"body":"hi"}}]}}]}]}')
+check("WhatsApp webhook with no signature refused", st==401, (st,v))
+# careers page builder
+st,v,_=call("PUT","/careers-page",A,{"blocks":[{"type":"video","url":"javascript:alert(1)"}],"questions":[]})
+check("careers page refuses a javascript: video link", st==400, (st,v))
+st,v,_=call("PUT","/careers-page",A,{"blocks":[{"type":"video","url":"https://www.youtube.com.evil.example/x"}],"questions":[]})
+check("careers page refuses a look-alike video site", st==400, (st,v))
+st,v,_=call("PUT",f"/jobs/{jid}/questions",C,{"questions":[]})
+check("other company can't change my job's questions", st in (403,404), st)
+bnd="----x"+uuid.uuid4().hex
+many="".join(f"--{bnd}\r\nContent-Disposition: form-data; name=\"f{i}\"\r\n\r\nx\r\n" for i in range(80))
+st,v,_=call("POST",f"/public/careers/{aslug}/jobs/{jid}/apply",raw=(many+f"--{bnd}--\r\n").encode(),ctype="multipart/form-data; boundary="+bnd)
+check("apply form with 80 made-up fields refused", st in (400,429), (st,v))
+# talent pool emails
+st,v,_=call("GET",f"/jobs/{jid}/talent-pool",C)
+check("other company can't see my talent pool", st in (403,404), st)
+st,v,_=call("POST",f"/jobs/{jid}/campaigns",C,{"candidate_ids":[cid],"subject":"x","body":"y"})
+check("other company can't draft emails to my candidates", st in (403,404), st)
+# calendars
+st,me_b,_=call("GET","/users",C)
+st,v,_=call("POST","/calendar/busy",A,{"user_ids":[u["id"] for u in me_b],"from":"2030-01-01T00:00:00Z","to":"2030-01-02T00:00:00Z"})
+check("busy times of another company's people aren't shown", st==200 and v.get("people")==[], (st,v))
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k): return None
+try:
+    r=urllib.request.build_opener(_NoRedirect).open(B+"/public/calendar-signin/callback?state=made-up&code=x"); st, loc = r.status, r.headers.get("location","")
+except urllib.error.HTTPError as e: st, loc = e.code, e.headers.get("location","")
+check("calendar sign-in with a made-up state goes nowhere", st in (302,303) and "calendar_error=expired" in loc, (st,loc))
+# white-label and HR systems
+st,v,_=call("GET","/public/domain-check?domain=random-"+uuid.uuid4().hex[:8]+".example")
+check("certificates aren't offered for unknown addresses", st!=200, st)
+st,v,_=call("PUT","/hris",A,{"provider":"webhook","endpoint":"http://127.0.0.1:5432/","api_key":"k"})
+check("HR system link can't point into the server's own network", st==400, (st,v))
+st,v,_=call("PUT","/hris",A,{"provider":"webhook","endpoint":"https://169.254.169.254/latest/meta-data/","api_key":"k"})
+check("HR system link can't reach the cloud metadata address", st==400, (st,v))
+for name, data in [("logo.svg", b'<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>'), ("logo.png", b"<html><script>alert(1)</script></html>")]:
+    bnd="----x"+uuid.uuid4().hex
+    body=(f"--{bnd}\r\nContent-Disposition: form-data; name=\"logo\"; filename=\"{name}\"\r\nContent-Type: image/png\r\n\r\n").encode()+data+f"\r\n--{bnd}--\r\n".encode()
+    st,v,_=call("POST","/branding/logo",A,raw=body,ctype="multipart/form-data; boundary="+bnd)
+    check(f"logo upload refuses {name} that isn't a real picture", st in (400,403), (st,v))
+# scanned resumes: a renamed file isn't sent to the picture reader
+bnd="----x"+uuid.uuid4().hex
+body=("".join(f"--{bnd}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n" for k,v in [("name","Scan Test"),("email","scan-"+uuid.uuid4().hex[:6]+"@example.com"),("consent","true")])
+      +f"--{bnd}\r\nContent-Disposition: form-data; name=\"resume\"; filename=\"photo.png\"\r\nContent-Type: image/png\r\n\r\n").encode()+b"%PDF-1.4 not a picture"+f"\r\n--{bnd}--\r\n".encode()
+st,v,_=call("POST",f"/public/careers/{aslug}/jobs/{jid}/apply",raw=body,ctype="multipart/form-data; boundary="+bnd)
+check("a PDF renamed to .png isn't read as a picture", st in (400,429), (st,v))
+
 print("\n%d/%d passed"%(sum(o for _,o in res),len(res)))
