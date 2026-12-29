@@ -307,7 +307,7 @@ pub async fn list_sources(State(st): State<AppState>, me: CurrentUser) -> ApiRes
         "SELECT id, kind, name, config, job_id, enabled, last_run_at, last_status FROM intake_sources WHERE org_id=$1 ORDER BY created_at",
     ).bind(me.org_id).fetch_all(&st.pool).await?;
     Ok(Json(rows.into_iter().map(|(id, kind, name, mut cfg, job, en, last, status)| {
-        if let Some(o) = cfg.as_object_mut() { o.remove("password"); }
+        if let Some(o) = cfg.as_object_mut() { for k in ["password", "refresh_token", "access_token", "app_secret"] { o.remove(k); } }
         json!({ "id": id, "kind": kind, "name": name, "config": cfg, "job_id": job, "enabled": en, "last_run_at": last, "last_status": status })
     }).collect()))
 }
@@ -330,16 +330,24 @@ pub async fn patch_source(State(st): State<AppState>, me: CurrentUser, Path(id):
 
 pub async fn delete_source(State(st): State<AppState>, me: CurrentUser, Path(id): Path<Uuid>) -> ApiResult<Json<Value>> {
     me.require(Role::Admin)?;
-    sqlx::query("DELETE FROM intake_sources WHERE id=$1 AND org_id=$2").bind(id).bind(me.org_id).execute(&st.pool).await?;
+    let gone: Option<(String, Value)> = sqlx::query_as("DELETE FROM intake_sources WHERE id=$1 AND org_id=$2 RETURNING kind, config").bind(id).bind(me.org_id).fetch_optional(&st.pool).await?;
+    // A signed-in mailbox: ask Google to drop the app's access too.
+    if let Some((kind, cfg)) = gone {
+        if let (Some(p), Some(t)) = (crate::mailoauth::Provider::parse(&kind), cfg["refresh_token"].as_str()) {
+            if let Ok(t) = crypto::decrypt(&st.secret_key, t) { crate::mailoauth::revoke(p, &st.settings, &t).await; }
+        }
+    }
     crate::audit::log(&st.pool, me.org_id, Some(me.id), "intake_source.deleted", "intake_source", Some(id.to_string()), json!({})).await?;
     Ok(Json(json!({ "deleted": true })))
 }
 
 pub async fn run_source(State(st): State<AppState>, me: CurrentUser, Path(id): Path<Uuid>) -> ApiResult<Json<Value>> {
     me.require(Role::Recruiter)?;
-    me.require_flag("intake.imap")?;
-    let _: (Uuid,) = sqlx::query_as("SELECT id FROM intake_sources WHERE id=$1 AND org_id=$2").bind(id).bind(me.org_id).fetch_one(&st.pool).await?;
-    let job = worker::enqueue(&st, Some(me.org_id), "imap_poll", json!({ "source_id": id })).await?;
+    let (kind,): (String,) = sqlx::query_as("SELECT kind FROM intake_sources WHERE id=$1 AND org_id=$2").bind(id).bind(me.org_id).fetch_one(&st.pool).await?;
+    let job_kind = worker::poll_job_for(&kind);
+    me.require_flag(if job_kind == "imap_poll" { "intake.imap" } else { "intake.mail_signin" })?;
+    if kind == "whatsapp" { return Err(ApiError::bad_request("WhatsApp messages arrive by themselves; there is nothing to check.")); }
+    let job = worker::enqueue(&st, Some(me.org_id), job_kind, json!({ "source_id": id })).await?;
     Ok(Json(json!({ "queued": job })))
 }
 

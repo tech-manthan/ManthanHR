@@ -94,14 +94,34 @@ built and how to run it.
   keeps no audio, deletes its notes if anyone changes their answer, and sends
   a summary and transcript at the end. See `agent/README.md`.
 
+## What's built (finishing phases 1 and 2)
+
+- **Gmail and Outlook by sign-in.** An admin presses Connect Gmail or Connect
+  Outlook, signs in with Google or Microsoft, and confirms the mailbox. The
+  app asks only to read mail (`gmail.readonly`, `Mail.Read`), keeps its own
+  list of messages already read, and never sends, labels or deletes
+  anything. A label (Gmail) or folder (Outlook) can be picked. See
+  [Mail sign-in](#mail-sign-in) for the one-time setup on the server.
+- **Row-level security.** Postgres itself keeps companies apart. The server
+  works as a limited database role, and each signed-in request tells the
+  database its company, so a query that forgot its company filter still
+  sees only that company's rows. Turn it off only if your database can't
+  have the role: `HR_DB_ROW_SECURITY=false`.
+- **Smarter matching.**
+  - Close skills earn half credit: MySQL for a PostgreSQL job, AWS for GCP,
+    Vue for React, and about 60 more pairs.
+  - A meaning match from an embeddings model, when a company turns on
+    `matching.embeddings` and adds a model under AI agents (free local
+    Ollama such as `nomic-embed-text`, OpenAI-format services or Gemini). It
+    counts for 30% of the score by default (`matching.semantic_weight`).
+    Resumes are blind-redacted before they go to the model, embeddings are
+    kept and reused, and `ai.local_models_only` keeps resume text on your
+    own servers.
+  - Talent search: ask in plain words ("backend people in Pune with Kafka,
+    3+ years") and everyone who ever applied is ranked with the reasons.
+
 ### Not built yet
 
-- Gmail and Outlook through their own sign-in. IMAP works today, including
-  Gmail and Outlook with an app password.
-- Database row-level security. Company separation is enforced in the
-  application code and covered by tests.
-- Smarter matching with embeddings. Scoring is by skills, experience and
-  keywords for now.
 - A test of call recording with a real LiveKit Egress recorder. The code
   for it is built and tested against LiveKit's documented API with stand-ins;
   uploaded recordings are tested end to end.
@@ -253,6 +273,9 @@ The tests run the real server against the `hr_test` database. They cover:
 - recordings: encoding into streams, signed playback links, crafted video
   files, withdrawn consent and LiveKit's webhook (`tests/recordings.rs`,
   needs ffmpeg)
+- row-level security (`tests/row_security.rs`), Gmail and Outlook sign-in
+  against stand-ins for Google and Microsoft (`tests/mail_signin.rs`), and
+  the meaning match and talent search (`tests/matching.rs`)
 
 Set `TEST_DATABASE_URL` to use another database. To run the upload and
 recording tests against S3-style storage too, set `HR_TEST_S3_ENDPOINT`,
@@ -306,6 +329,26 @@ What ManthanHR does with LiveKit:
 
 This was checked with a real LiveKit server (1.14) and three people in a
 call: `scripts/live_call_test.py`.
+
+## Mail sign-in
+
+Connecting Gmail or Outlook by sign-in needs an OAuth app, made once by
+whoever runs the server:
+
+- **Google:** in Google Cloud console, make an OAuth client of type "Web
+  application", turn on the Gmail API, add the scope `gmail.readonly`, and
+  add the redirect address
+  `https://<your server>/api/v1/public/mail-signin/callback`. Then set
+  `HR_GOOGLE_CLIENT_ID` and `HR_GOOGLE_CLIENT_SECRET`.
+- **Microsoft:** in Microsoft Entra ID, register an app with the same
+  redirect address (type Web), add the delegated permissions `Mail.Read`,
+  `User.Read` and `offline_access`, make a client secret, and set
+  `HR_MICROSOFT_CLIENT_ID`, `HR_MICROSOFT_CLIENT_SECRET` and, for one
+  organisation only, `HR_MICROSOFT_TENANT`.
+
+Google asks apps that read Gmail to go through its verification before
+other people's accounts can connect; until then only test users you list in
+the console can. The connect buttons appear only when these are set.
 
 ## Big files
 

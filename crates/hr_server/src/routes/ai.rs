@@ -66,7 +66,10 @@ fn host_of(url: &str) -> Option<(String, u16)> {
 fn purpose_for(kind: &str, given: Option<String>) -> ApiResult<String> {
     let def = KINDS.iter().find(|(k, _)| *k == kind).ok_or_else(|| ApiError::bad_request("Unknown provider kind."))?.1;
     let p = given.unwrap_or_else(|| def.into());
-    if !["llm", "stt", "tts"].contains(&p.as_str()) { return Err(ApiError::bad_request("Purpose must be llm, stt or tts.")); }
+    if !["llm", "stt", "tts", "embed"].contains(&p.as_str()) { return Err(ApiError::bad_request("Purpose must be llm, stt, tts or embed.")); }
+    if p == "embed" && !["openai_compatible", "ollama", "gemini"].contains(&kind) {
+        return Err(ApiError::bad_request("Embeddings work with OpenAI-format services, Ollama or Gemini."));
+    }
     Ok(p)
 }
 

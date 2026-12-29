@@ -96,6 +96,25 @@ pub struct Settings {
     /// Address that playback links start with, for example a CDN in front of
     /// this server (https://media.example.com). Empty means the server itself.
     pub media_base_url: String,
+    /// Let the database keep companies apart too (row-level security), by
+    /// working as the manthanhr_app role. On by default.
+    pub db_row_security: bool,
+    /// Gmail and Outlook sign-in for email intake: the OAuth app the server
+    /// operator registers once with Google (Cloud console) and Microsoft
+    /// (Entra ID). Leave empty to hide that sign-in.
+    pub google_client_id: String,
+    pub google_client_secret: String,
+    pub microsoft_client_id: String,
+    pub microsoft_client_secret: String,
+    /// "common" for any work or personal Microsoft account, or a tenant id.
+    pub microsoft_tenant: String,
+    /// Where Google's and Microsoft's sign-in and mail services are. Only
+    /// changed for tests or a proxy.
+    pub google_auth_url: String,
+    pub google_token_url: String,
+    pub gmail_api_url: String,
+    pub microsoft_login_url: String,
+    pub graph_api_url: String,
 }
 
 impl Default for Settings {
@@ -138,6 +157,17 @@ impl Default for Settings {
             max_recording_minutes: 240,
             livekit_egress_dir: String::new(),
             media_base_url: String::new(),
+            db_row_security: true,
+            google_client_id: String::new(),
+            google_client_secret: String::new(),
+            microsoft_client_id: String::new(),
+            microsoft_client_secret: String::new(),
+            microsoft_tenant: "common".into(),
+            google_auth_url: "https://accounts.google.com/o/oauth2/v2/auth".into(),
+            google_token_url: "https://oauth2.googleapis.com/token".into(),
+            gmail_api_url: "https://gmail.googleapis.com".into(),
+            microsoft_login_url: "https://login.microsoftonline.com".into(),
+            graph_api_url: "https://graph.microsoft.com".into(),
         }
     }
 }
@@ -189,6 +219,12 @@ impl Settings {
         if let Some(v) = env("HR_MAX_RECORDING_MINUTES").and_then(|v| v.parse().ok()) { s.max_recording_minutes = v; }
         if let Some(v) = env("HR_LIVEKIT_EGRESS_DIR") { s.livekit_egress_dir = v; }
         if let Some(v) = env("HR_MEDIA_BASE_URL") { s.media_base_url = v; }
+        if let Some(v) = env("HR_GOOGLE_CLIENT_ID") { s.google_client_id = v; }
+        if let Some(v) = env("HR_GOOGLE_CLIENT_SECRET") { s.google_client_secret = v; }
+        if let Some(v) = env("HR_MICROSOFT_CLIENT_ID") { s.microsoft_client_id = v; }
+        if let Some(v) = env("HR_MICROSOFT_CLIENT_SECRET") { s.microsoft_client_secret = v; }
+        if let Some(v) = env("HR_MICROSOFT_TENANT") { s.microsoft_tenant = v; }
+        if let Some(v) = env("HR_DB_ROW_SECURITY") { s.db_row_security = v != "false" && v != "0"; }
         Ok(s)
     }
 

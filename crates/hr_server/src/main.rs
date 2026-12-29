@@ -1,6 +1,6 @@
 use anyhow::{bail, Result};
 use hr_server::config::Settings;
-use hr_server::{app, build_state, worker, MIGRATOR};
+use hr_server::{app, build_state, worker};
 use rand::RngCore;
 use tracing_subscriber::EnvFilter;
 
@@ -59,15 +59,13 @@ async fn async_main() -> Result<()> {
     let st = build_state(settings).await?;
     match cmd {
         "migrate" => {
-            MIGRATOR.run(&st.pool).await?;
+            // build_state already brought the tables up to date.
             println!("Database is up to date.");
         }
         "worker" => {
-            MIGRATOR.run(&st.pool).await?;
             worker::run(st).await;
         }
         "serve" => {
-            MIGRATOR.run(&st.pool).await?;
             if st.settings.embedded_worker {
                 tokio::spawn(worker::run(st.clone()));
             }

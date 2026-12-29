@@ -110,6 +110,12 @@ default = ["New", "Shortlisted", "Contacted", "Interview", "Offer", "Hired", "Re
 admin_editable = true
 description = "Pipeline stages, in board order"
 
+[flags."intake.mail_signin"]
+kind = "feature"
+default = true
+admin_editable = true
+description = "Connect Gmail or Outlook by signing in with Google or Microsoft (read-only), when the server has the sign-in set up"
+
 [flags."intake.imap_poll_minutes"]
 kind = "config"
 default = 15
@@ -179,3 +185,39 @@ kind = "config"
 default = "This interview may be recorded and transcribed to help the hiring team make a fair decision. An AI note-taker may be present and will introduce itself. You can say no and still take part in the interview."
 admin_editable = true
 description = "What participants are asked to agree to before recording or transcription starts"
+
+[flags."matching.embeddings"]
+kind = "feature"
+default = false
+admin_editable = true
+description = "Blend a meaning match from an embeddings model (Ollama or a paid service) into each score; resumes are blind-redacted first"
+
+[flags."matching.embeddings_provider"]
+kind = "config"
+default = ""
+admin_editable = true
+description = "Which AI provider makes the embeddings (its id); empty uses the first one set up for embeddings"
+
+[flags."matching.embeddings_model"]
+kind = "config"
+default = ""
+admin_editable = true
+description = "Embeddings model name, such as nomic-embed-text or text-embedding-3-small; empty uses the provider's first model"
+
+[flags."matching.semantic_weight"]
+kind = "config"
+default = 30
+admin_editable = true
+description = "How much the meaning match counts in the score, in percent (0 to 50)"
+
+[flags."ai.local_models_only"]
+kind = "feature"
+default = false
+admin_editable = true
+description = "Use only local models (Ollama), so no resume text leaves your own servers"
+
+[flags."talent.search"]
+kind = "feature"
+default = true
+admin_editable = true
+description = "Search everyone in the talent pool in plain words, such as backend people in Pune with Kafka"

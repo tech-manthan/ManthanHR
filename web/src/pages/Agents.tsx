@@ -13,7 +13,7 @@ const ROLE_LABEL: Record<string, string> = { note_taker: 'Note-taker (listens, n
 
 export function ProviderForm({ onSaved, compact }: { onSaved: () => void; compact?: boolean }) {
   const kinds = useLoad(() => api.get<{ kinds: ProviderKind[] }>('/ai/providers').then((r) => r.kinds), []);
-  const [f, setF] = useState({ name: '', kind: 'openai_compatible', base_url: '', api_key: '', models: '' });
+  const [f, setF] = useState({ name: '', kind: 'openai_compatible', base_url: '', api_key: '', models: '', embed: false });
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -22,9 +22,9 @@ export function ProviderForm({ onSaved, compact }: { onSaved: () => void; compac
   const save = async () => {
     setBusy(true); setErr(null); setMsg(null);
     try {
-      await api.post('/ai/providers', { name: f.name || KIND_LABEL[f.kind]?.split(' (')[0] || f.kind, kind: f.kind, base_url: f.base_url || null, api_key: f.api_key || null, models: splitList(f.models) });
+      await api.post('/ai/providers', { name: f.name || KIND_LABEL[f.kind]?.split(' (')[0] || f.kind, kind: f.kind, purpose: f.embed ? 'embed' : undefined, base_url: f.base_url || null, api_key: f.api_key || null, models: splitList(f.models) });
       setMsg('Saved. Your key is stored encrypted and never shown again.');
-      setF({ name: '', kind: f.kind, base_url: '', api_key: '', models: '' });
+      setF({ name: '', kind: f.kind, base_url: '', api_key: '', models: '', embed: false });
       onSaved();
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
@@ -38,6 +38,9 @@ export function ProviderForm({ onSaved, compact }: { onSaved: () => void; compac
       <label className="f">Address<input value={f.base_url} onChange={(e) => setF({ ...f, base_url: e.target.value })} placeholder={kind?.default_url || 'https://openrouter.ai/api/v1'} /><span className="hint">{kind?.default_url ? 'Leave empty to use the usual address.' : 'The full base address, ending in /v1 for most providers.'}</span></label>
       <label className="f">API key<input type="password" autoComplete="off" value={f.api_key} onChange={(e) => setF({ ...f, api_key: e.target.value })} placeholder={f.kind === 'ollama' ? 'Not needed for Ollama' : ''} /></label>
       <label className="f">Models<input value={f.models} onChange={(e) => setF({ ...f, models: e.target.value })} placeholder="gpt-4o-mini, llama-3.1-70b" /><span className="hint">Separate with commas. The first is the default.</span></label>
+      {['openai_compatible', 'ollama', 'gemini'].includes(f.kind) && (
+        <label className="row gap8 small"><input type="checkbox" checked={f.embed} onChange={(e) => setF({ ...f, embed: e.target.checked })} /> Use for matching by meaning (an embeddings model, such as nomic-embed-text or text-embedding-3-small)</label>
+      )}
       <ErrorNote error={err} />
       {msg && <div className="note ok">{msg}</div>}
       <button className="btn s" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Add provider'}</button>

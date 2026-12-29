@@ -121,6 +121,77 @@ pub fn gaming_signs(job_description: &str, resume: &str, skills: &[String]) -> V
     out
 }
 
+/// Skills close enough that having one is partial proof of the other. Used
+/// for half credit on a required skill the person doesn't list by name.
+pub const RELATED: &[(&str, &[&str])] = &[
+    ("postgresql", &["mysql", "sql server", "oracle", "sqlite", "sql"]),
+    ("mysql", &["postgresql", "sql server", "oracle", "sql"]),
+    ("sql server", &["postgresql", "mysql", "oracle", "sql"]),
+    ("oracle", &["postgresql", "mysql", "sql server", "sql"]),
+    ("mongodb", &["dynamodb", "cassandra"]),
+    ("dynamodb", &["mongodb", "cassandra"]),
+    ("redis", &["elasticsearch"]),
+    ("react", &["next.js", "react native", "vue", "angular", "svelte"]),
+    ("next.js", &["react"]),
+    ("vue", &["react", "angular", "svelte"]),
+    ("angular", &["react", "vue"]),
+    ("svelte", &["react", "vue"]),
+    ("react native", &["react", "flutter"]),
+    ("flutter", &["react native", "dart"]),
+    ("javascript", &["typescript"]),
+    ("typescript", &["javascript"]),
+    ("node.js", &["express", "javascript"]),
+    ("express", &["node.js"]),
+    ("django", &["flask", "fastapi"]),
+    ("flask", &["django", "fastapi"]),
+    ("fastapi", &["flask", "django"]),
+    ("spring boot", &["java"]),
+    ("java", &["kotlin", "scala"]),
+    ("kotlin", &["java"]),
+    ("c#", &[".net"]),
+    (".net", &["c#"]),
+    ("go", &["rust", "c++"]),
+    ("rust", &["c++", "go"]),
+    ("c++", &["c", "rust"]),
+    ("aws", &["gcp", "azure"]),
+    ("gcp", &["aws", "azure"]),
+    ("azure", &["aws", "gcp"]),
+    ("kubernetes", &["docker"]),
+    ("docker", &["kubernetes"]),
+    ("terraform", &["ansible"]),
+    ("ansible", &["terraform"]),
+    ("jenkins", &["ci/cd"]),
+    ("ci/cd", &["jenkins"]),
+    ("kafka", &["spark"]),
+    ("spark", &["hadoop", "kafka"]),
+    ("hadoop", &["spark"]),
+    ("bigquery", &["snowflake"]),
+    ("snowflake", &["bigquery"]),
+    ("tensorflow", &["pytorch"]),
+    ("pytorch", &["tensorflow"]),
+    ("power bi", &["tableau", "looker"]),
+    ("tableau", &["power bi", "looker"]),
+    ("looker", &["tableau", "power bi"]),
+    ("selenium", &["cypress", "automation testing"]),
+    ("cypress", &["selenium"]),
+    ("jest", &["junit"]),
+    ("android", &["kotlin", "flutter", "react native"]),
+    ("ios", &["swift", "flutter", "react native"]),
+    ("tally", &["quickbooks", "zoho"]),
+    ("quickbooks", &["tally", "zoho"]),
+    ("salesforce", &["hubspot", "crm"]),
+    ("hubspot", &["salesforce", "crm"]),
+    ("photoshop", &["illustrator", "canva"]),
+    ("illustrator", &["photoshop"]),
+    ("premiere pro", &["after effects"]),
+];
+
+/// The skill the person has that stands in for a missing one, if any.
+pub fn related_present<'a>(missing: &str, have: &'a HashSet<String>) -> Option<&'a String> {
+    let close = RELATED.iter().find(|(k, _)| *k == missing)?.1;
+    close.iter().find_map(|c| have.get(*c))
+}
+
 pub fn score(job: &Job, c: &Candidate) -> ScoreResult {
     let skills: HashSet<String> = c.skills.iter().map(|s| s.to_lowercase()).collect();
     let mut reasons = vec![];
@@ -137,8 +208,11 @@ pub fn score(job: &Job, c: &Candidate) -> ScoreResult {
         (false, false) => (50.0, 10.0, 20.0),
     };
 
+    // A close skill (MySQL for PostgreSQL) earns half the credit.
+    let stand_ins: Vec<(String, String)> = missing_required.iter()
+        .filter_map(|m| related_present(m, &skills).map(|h| (m.clone(), h.clone()))).collect();
     let req_part = if job.required_skills.is_empty() { 0.0 } else {
-        matched_required.len() as f64 / job.required_skills.len() as f64 * w_req
+        (matched_required.len() as f64 + 0.5 * stand_ins.len() as f64) / job.required_skills.len() as f64 * w_req
     };
     if !job.required_skills.is_empty() {
         reasons.push(format!(
@@ -149,6 +223,9 @@ pub fn score(job: &Job, c: &Candidate) -> ScoreResult {
         ));
         if !missing_required.is_empty() {
             reasons.push(format!("Missing: {}", missing_required.join(", ")));
+        }
+        for (want, has) in &stand_ins {
+            reasons.push(format!("Close match: knows {has}, which is near {want} (half credit)"));
         }
     }
     let nice_part = if job.nice_skills.is_empty() { 0.0 } else {
@@ -217,10 +294,22 @@ pub fn score(job: &Job, c: &Candidate) -> ScoreResult {
 
 /// Blend a local-model similarity (0 to 1) into the rule-based score.
 pub fn blend_semantic(r: &mut ScoreResult, semantic: f64) {
-    let sem = (semantic.clamp(0.0, 1.0) - 0.3).max(0.0) / 0.6; // embeddings rarely go below 0.3
-    let sem = sem.min(1.0) * 100.0;
-    r.score = ((r.score * 0.7 + sem * 0.3) * 10.0).round() / 10.0;
-    r.reasons.push(format!("Local AI meaning match: {}%", sem.round()));
+    blend_semantic_weighted(r, semantic, 0.3, "Local AI meaning match");
+}
+
+/// How closely two embeddings point the same way (cosine), turned into a
+/// 0 to 100 match. Embeddings of unrelated texts rarely go below 0.3, so the
+/// scale starts there.
+pub fn semantic_percent(cosine: f64) -> f64 {
+    (((cosine.clamp(0.0, 1.0) - 0.3).max(0.0) / 0.6).min(1.0) * 100.0).round()
+}
+
+/// Blend a meaning match into the rule score with `weight` (0 to 0.5).
+pub fn blend_semantic_weighted(r: &mut ScoreResult, cosine: f64, weight: f64, label: &str) {
+    let w = weight.clamp(0.0, 0.5);
+    let sem = semantic_percent(cosine);
+    r.score = ((r.score * (1.0 - w) + sem * w) * 10.0).round() / 10.0;
+    r.reasons.push(format!("{label}: {sem}%"));
 }
 
 #[cfg(test)]
@@ -260,6 +349,26 @@ mod tests {
         assert!(w.score < 30.0, "weak {}", w.score);
         assert!(g.missing_required.is_empty());
         assert_eq!(w.missing_required.len(), 3);
+    }
+
+    #[test]
+    fn a_close_skill_earns_half_credit() {
+        let jd = parse_jd("Backend", "Requirements:\n- PostgreSQL\n- Docker\n", &[]);
+        let exact = cand("Asha Rao\n4 years of PostgreSQL and Docker.");
+        let close = cand("Bina Das\n4 years of MySQL and Docker.");
+        let none = cand("Chetan Roy\n4 years of Excel and Docker.");
+        let (e, c, n) = (score(&jd, &exact), score(&jd, &close), score(&jd, &none));
+        assert!(e.score > c.score && c.score > n.score, "{} {} {}", e.score, c.score, n.score);
+        assert!(c.reasons.iter().any(|r| r.contains("knows mysql") && r.contains("postgresql")), "{:?}", c.reasons);
+    }
+
+    #[test]
+    fn meaning_match_blends_by_weight() {
+        let mut r = ScoreResult { score: 50.0, ..Default::default() };
+        blend_semantic_weighted(&mut r, 0.9, 0.2, "Meaning match");
+        assert_eq!(r.score, 60.0);
+        assert_eq!(semantic_percent(0.2), 0.0);
+        assert_eq!(semantic_percent(0.95), 100.0);
     }
 
     #[test]

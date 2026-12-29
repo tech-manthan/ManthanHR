@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { useSession } from '../session';
 import UploadBox from '../components/UploadBox';
@@ -17,6 +18,11 @@ export default function Intake() {
   const [uploadJob, setUploadJob] = useState('');
   const [newKey, setNewKey] = useState(false);
   const [newImap, setNewImap] = useState(false);
+  const [mailSignin, setMailSignin] = useState<'gmail' | 'outlook' | null>(null);
+  const providers = useLoad(() => (can('admin') ? api.get<{ gmail: boolean; outlook: boolean }>('/intake/mail-signin/providers') : Promise.resolve({ gmail: false, outlook: false })).catch(() => ({ gmail: false, outlook: false })), []);
+  const [params] = useSearchParams();
+  const pendingSignin = params.get('mail_signin');
+  const signinError = params.get('mail_signin_error');
   const [revoke, setRevoke] = useState<IntakeKey | null>(null);
   const [remove, setRemove] = useState<Source | null>(null);
   const { run, busy } = useAction();
@@ -64,15 +70,20 @@ export default function Intake() {
       </section>
 
       <section className="card col gap16">
-        <div className="row"><h2 className="h3 grow">Email inboxes</h2>{admin && flag('intake.imap') !== false && <button className="btn s sm" onClick={() => setNewImap(true)}>Connect an inbox</button>}</div>
-        <p className="mu">ManthanHR checks a jobs inbox, such as careers@yourcompany.com, and reads the resumes attached to new mail. Use an app password from your mail provider.</p>
+        <div className="row"><h2 className="h3 grow">Email inboxes</h2>{admin && flag('intake.imap') !== false && <span className="row gap8">
+          {providers.data?.gmail && <button className="btn sm" onClick={() => setMailSignin('gmail')}>Connect Gmail</button>}
+          {providers.data?.outlook && <button className="btn sm" onClick={() => setMailSignin('outlook')}>Connect Outlook</button>}
+          <button className="btn s sm" onClick={() => setNewImap(true)}>{providers.data?.gmail || providers.data?.outlook ? 'Other inbox' : 'Connect an inbox'}</button>
+        </span>}</div>
+        <p className="mu">ManthanHR checks a jobs inbox, such as careers@yourcompany.com, and reads the resumes attached to new mail. Gmail and Outlook connect by signing in, and ManthanHR can only read mail, never send, change or delete it. Any other inbox uses an app password from your mail provider.</p>
+        {signinError && <p className="small" role="status" style={{ color: 'var(--red)' }}>{SIGNIN_ERRORS[signinError] || 'The sign-in didn’t finish. Please try again.'}</p>}
         <ErrorNote error={sources.error} />
         {sources.loading && !sources.data ? <Loading /> : !sources.data?.length ? <Empty>No inboxes connected.</Empty> : (
           <div className="list">{sources.data.map((s) => (
             <div key={s.id} className="row wrap">
               <span className="grow col" style={{ gap: 2 }}>
                 <span className="strong">{s.name}</span>
-                <span className="mu small">{s.config.username} on {s.config.host} · {jobName(s.job_id)} · {s.last_run_at ? `Checked ${fmt.ago(s.last_run_at)}${s.last_status ? `: ${s.last_status}` : ''}` : 'Not checked yet'}</span>
+                <span className="mu small">{s.kind === 'imap' ? `${s.config.username} on ${s.config.host}` : `${s.kind === 'gmail' ? 'Gmail' : 'Outlook'}: ${s.config.email}${s.config.folder ? `, ${s.config.folder}` : ''}`} · {jobName(s.job_id)} · {s.last_run_at ? `Checked ${fmt.ago(s.last_run_at)}${s.last_status ? `: ${s.last_status}` : ''}` : 'Not checked yet'}</span>
               </span>
               {admin && <>
                 <Toggle label="Inbox on" on={s.enabled} onChange={(v) => run(async () => { await api.patch(`/intake/sources/${s.id}`, { enabled: v }); sources.reload(); })} />
@@ -104,6 +115,8 @@ export default function Intake() {
       {newKey && <NewKey jobs={open} onClose={() => setNewKey(false)} onSaved={keys.reload} />}
       {newImap && <NewImap jobs={open} onClose={() => setNewImap(false)} onSaved={sources.reload} />}
       {revoke && <Confirm title={`Turn off ${revoke.name}?`} yes="Turn off" danger onClose={() => setRevoke(null)} body={<p>Forms that use this key stop sending applicants. You can make a new key any time.</p>} onYes={async () => { await api.del(`/intake/keys/${revoke.id}`); keys.reload(); }} />}
+      {mailSignin && <MailSigninDialog provider={mailSignin} jobs={open} onClose={() => setMailSignin(null)} />}
+      {admin && pendingSignin && <FinishMailSignin id={pendingSignin} jobName={jobName} onDone={sources.reload} />}
       {remove && <Confirm title={`Remove ${remove.name}?`} yes="Remove" danger onClose={() => setRemove(null)} body={<p>ManthanHR stops checking this inbox. Applicants already added stay.</p>} onYes={async () => { await api.del(`/intake/sources/${remove.id}`); sources.reload(); }} />}
     </main>
   );
@@ -165,6 +178,48 @@ function NewImap({ jobs, onClose, onSaved }: { jobs: Job[]; onClose: () => void;
         <label className="f">Add applicants to<select value={f.job_id} onChange={(e) => setF({ ...f, job_id: e.target.value })}><option value="">Pick a job</option>{jobs.map((j) => <option key={j.id} value={j.id}>{j.title}</option>)}</select></label>
         <ErrorNote error={err} />
       </div>
+    </Dialog>
+  );
+}
+
+const SIGNIN_ERRORS: Record<string, string> = {
+  expired: 'That sign-in link had expired or was already used. Press Connect again.',
+  refused: 'Access wasn\u2019t given, so nothing was connected.',
+  failed: 'Google or Microsoft didn\u2019t finish the sign-in. Please try again.',
+  missing: 'The sign-in came back without what was needed. Please try again.',
+};
+
+function MailSigninDialog({ provider, jobs, onClose }: { provider: 'gmail' | 'outlook'; jobs: Job[]; onClose: () => void }) {
+  const label = provider === 'gmail' ? 'Gmail' : 'Outlook';
+  const [f, setF] = useState({ name: `${label} careers inbox`, folder: '', job_id: '' });
+  const { run, busy } = useAction();
+  const go = () => run(async () => {
+    const r = await api.post<{ url: string }>(`/intake/mail-signin/${provider}/start`, { ...f, job_id: f.job_id || null });
+    window.location.assign(r.url);
+  });
+  return (
+    <Dialog title={`Connect ${label}`} onClose={onClose} footer={<><button className="btn s" onClick={onClose}>Cancel</button><button className="btn" disabled={busy} onClick={go}>Sign in with {provider === 'gmail' ? 'Google' : 'Microsoft'}</button></>}>
+      <div className="col gap12">
+        <p className="mu">You’ll sign in with {provider === 'gmail' ? 'Google' : 'Microsoft'} and allow ManthanHR to read this mailbox. It can’t send, change or delete anything, and you can disconnect it here at any time.</p>
+        <label className="f">Name<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
+        <label className="f">{provider === 'gmail' ? 'Label to read (empty reads all mail)' : 'Folder to read (empty reads the inbox)'}<input value={f.folder} onChange={(e) => setF({ ...f, folder: e.target.value })} placeholder={provider === 'gmail' ? 'Careers' : 'Applicants'} /></label>
+        <label className="f">Add applicants to<select value={f.job_id} onChange={(e) => setF({ ...f, job_id: e.target.value })}><option value="">Any job (match by subject)</option>{jobs.map((j) => <option key={j.id} value={j.id}>{j.title}</option>)}</select></label>
+      </div>
+    </Dialog>
+  );
+}
+
+/** After signing in, the same admin confirms which mailbox to connect. */
+function FinishMailSignin({ id, jobName, onDone }: { id: string; jobName: (id: string | null) => string; onDone: () => void }) {
+  const nav = useNavigate();
+  const info = useLoad(() => api.get<{ provider: string; account_email: string; name: string; job_id: string | null; folder: string }>(`/intake/mail-signin/${id}`), [id]);
+  const { run, busy } = useAction();
+  const close = () => nav('/intake', { replace: true });
+  return (
+    <Dialog title="Connect this mailbox?" onClose={close} footer={<><button className="btn s" onClick={close}>Cancel</button><button className="btn" disabled={busy || !info.data} onClick={() => run(async () => { await api.post(`/intake/mail-signin/${id}/finish`); onDone(); close(); }, 'Mailbox connected')}>Connect</button></>}>
+      {info.error ? <ErrorNote error={info.error} /> : !info.data ? <Loading /> : (
+        <p>ManthanHR will read new mail with attachments in <span className="strong">{info.data.account_email}</span>{info.data.folder ? ` (${info.data.folder})` : ''} and add applicants to {jobName(info.data.job_id)}.</p>
+      )}
     </Dialog>
   );
 }

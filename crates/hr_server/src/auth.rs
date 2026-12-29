@@ -124,6 +124,15 @@ impl CurrentUser {
     }
 }
 
+/// The company a session token belongs to, if it is current. Used before
+/// a request runs, to tell the database which company's rows it may see.
+pub async fn session_org(pool: &sqlx::PgPool, token: &str) -> Option<Uuid> {
+    if !token.starts_with("hrs_") || token.len() > 200 { return None; }
+    sqlx::query_as::<_, (Uuid,)>(
+        "SELECT u.org_id FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = $1 AND s.expires_at > now() AND u.active",
+    ).bind(token_hash(token)).fetch_optional(pool).await.ok().flatten().map(|r| r.0)
+}
+
 fn bearer(parts: &Parts) -> Option<String> {
     let h = parts.headers.get(axum::http::header::AUTHORIZATION)?.to_str().ok()?;
     h.strip_prefix("Bearer ").map(|t| t.trim().to_string())

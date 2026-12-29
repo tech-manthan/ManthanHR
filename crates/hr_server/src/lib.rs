@@ -5,11 +5,14 @@ pub mod audit;
 pub mod auth;
 pub mod config;
 pub mod crypto;
+pub mod embed;
+pub mod db;
 pub mod error;
 pub mod flags;
 pub mod intake;
 pub mod limit;
 pub mod livekit;
+pub mod mailoauth;
 pub mod llm;
 pub mod net;
 pub mod routes;
@@ -25,7 +28,6 @@ use anyhow::{Context, Result};
 use axum::http::{header, HeaderValue, Method};
 use axum::Router;
 use config::Settings;
-use sqlx::postgres::PgPoolOptions;
 use state::AppState;
 use std::sync::Arc;
 use tower_http::cors::{AllowOrigin, CorsLayer};
@@ -61,13 +63,30 @@ pub fn csp_for(s: &Settings) -> String {
         .replace("media-src 'self' blob:", &format!("media-src 'self' blob:{extra}"))
 }
 
+async fn org_scope(
+    axum::extract::State(st): axum::extract::State<AppState>,
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    let token = req.headers().get(header::AUTHORIZATION).and_then(|v| v.to_str().ok())
+        .and_then(|h| h.strip_prefix("Bearer ")).map(|t| t.trim().to_string());
+    let org = match token {
+        Some(t) => auth::session_org(&st.pool, &t).await,
+        None => None,
+    };
+    db::with_org(org, next.run(req)).await
+}
+
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 
 pub async fn build_state(settings: Settings) -> Result<AppState> {
-    let pool = PgPoolOptions::new()
-        .max_connections(20)
-        .connect(&settings.database_url)
-        .await
+    // Bring the tables up to date first, with the login's own rights.
+    db::migrate(&settings.database_url).await.with_context(|| "connecting to the database (check DATABASE_URL)")?;
+    let app_role = settings.db_row_security && db::app_role_usable(&settings.database_url).await;
+    if settings.db_row_security && !app_role {
+        tracing::warn!("the database role manthanhr_app can't be used, so row security applies only if this login isn't a superuser");
+    }
+    let pool = db::pool(&settings.database_url, app_role, 20).await
         .with_context(|| "connecting to the database (check DATABASE_URL)")?;
     let flags = flags::FlagDefaults::load(&settings.defaults_file)?;
     let storage = storage::Storage::from_settings(&settings)?;
@@ -109,7 +128,10 @@ pub fn app(st: AppState) -> Router {
         .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE])
         .expose_headers([header::CONTENT_DISPOSITION]);
 
-    let mut router = Router::new().nest("/api/v1", routes::api());
+    // Every signed-in request runs as its company, so the database's row
+    // security hides other companies' rows from it.
+    let api = routes::api().layer(axum::middleware::from_fn_with_state(st.clone(), org_scope));
+    let mut router = Router::new().nest("/api/v1", api);
     if let Some(dir) = &st.settings.web_dir {
         // The built web app, with every unknown path sent to index.html so
         // links like /jobs/123 or /careers/acme open the right screen.

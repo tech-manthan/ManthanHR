@@ -8,6 +8,8 @@ pub mod hooks;
 pub mod intake;
 pub mod interviews;
 pub mod jobs;
+pub mod mail;
+pub mod matching;
 pub mod org;
 pub mod outreach;
 pub mod public;
@@ -54,6 +56,7 @@ pub fn api() -> Router<AppState> {
         .route("/templates", get(outreach::list).post(outreach::create))
         .route("/templates/{id}", put(outreach::update).delete(outreach::delete))
         .route("/candidates", get(candidates::list))
+        .route("/talent/search", get(matching::search))
         .route("/candidates/merge-duplicates", post(candidates::merge_duplicates))
         .route("/candidates/{id}", get(candidates::get).patch(candidates::patch).delete(candidates::erase))
         .route("/candidates/{id}/files/{fid}", get(candidates::download_file))
@@ -62,6 +65,11 @@ pub fn api() -> Router<AppState> {
         .route("/intake/sources/{id}", patch(intake::patch_source).delete(intake::delete_source))
         .route("/intake/sources/{id}/run", post(intake::run_source))
         .route("/intake/log", get(intake::log))
+        .route("/intake/mail-signin/providers", get(mail::providers))
+        .route("/intake/mail-signin/{id}/start", post(mail::start))
+        .route("/intake/mail-signin/{id}", get(mail::show))
+        .route("/intake/mail-signin/{id}/finish", post(mail::finish))
+        .route("/public/mail-signin/callback", get(mail::callback))
         .route("/intake/keys", get(hooks::list_keys).post(hooks::create_key))
         .route("/intake/keys/{id}", axum::routing::delete(hooks::revoke_key))
         .route("/interviews", get(interviews::list).post(interviews::create))

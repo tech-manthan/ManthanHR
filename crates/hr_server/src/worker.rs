@@ -47,6 +47,12 @@ pub async fn run(st: AppState) {
             if let Err(e) = crate::routes::uploads::clear_stale(&st).await {
                 tracing::warn!(error = %e, "could not clear unfinished uploads");
             }
+            if let Err(e) = crate::routes::matching::schedule(&st).await {
+                tracing::warn!(error = %e, "could not schedule meaning matches");
+            }
+            if let Err(e) = crate::routes::mail::clear_stale(&st).await {
+                tracing::warn!(error = %e, "could not clear old mailbox sign-ins");
+            }
             if let Err(e) = crate::routes::recordings::check_running(&st).await {
                 tracing::warn!(error = %e, "could not check running recordings");
             }
@@ -78,6 +84,11 @@ pub async fn run_one(st: &AppState) -> Result<bool> {
     let result = match kind.as_str() {
         "webhook" => deliver_webhook(st, &payload).await,
         "imap_poll" => poll_inbox(st, org_id, &payload).await,
+        "mail_poll" => poll_signed_in_mailbox(st, org_id, &payload).await,
+        "semantic_score" => match org_id {
+            Some(o) => crate::routes::matching::run_for_org(st, o).await,
+            None => Err(anyhow!("no company")),
+        },
         "transcode_recording" => match payload["recording_id"].as_str().and_then(|v| v.parse().ok()) {
             Some(id) => crate::routes::recordings::process(st, id).await,
             None => Err(anyhow!("no recording id")),
@@ -152,25 +163,100 @@ async fn deliver_webhook(st: &AppState, p: &Value) -> Result<()> {
 }
 
 async fn schedule_inbox_checks(st: &AppState) -> Result<()> {
-    let sources: Vec<(Uuid, Uuid, String, Option<chrono::DateTime<chrono::Utc>>)> = sqlx::query_as(
-        "SELECT s.id, s.org_id, o.plan, s.last_run_at FROM intake_sources s JOIN orgs o ON o.id = s.org_id
-         WHERE s.enabled AND s.kind = 'imap'
-           AND NOT EXISTS (SELECT 1 FROM background_jobs b WHERE b.kind='imap_poll' AND b.status IN ('queued','running')
+    let sources: Vec<(Uuid, Uuid, String, String, Option<chrono::DateTime<chrono::Utc>>)> = sqlx::query_as(
+        "SELECT s.id, s.org_id, s.kind, o.plan, s.last_run_at FROM intake_sources s JOIN orgs o ON o.id = s.org_id
+         WHERE s.enabled AND s.kind IN ('imap', 'gmail', 'outlook')
+           AND NOT EXISTS (SELECT 1 FROM background_jobs b WHERE b.kind IN ('imap_poll', 'mail_poll') AND b.status IN ('queued','running')
                            AND b.payload->>'source_id' = s.id::text)",
     )
     .fetch_all(&st.pool)
     .await?;
-    for (id, org_id, plan, last) in sources {
+    for (id, org_id, kind, plan, last) in sources {
         let f = flags::resolve(&st.pool, &st.flags, org_id, &plan, None).await?;
-        if !f.on("intake.imap") {
+        let (flag, job) = if kind == "imap" { ("intake.imap", "imap_poll") } else { ("intake.mail_signin", "mail_poll") };
+        if !f.on(flag) {
             continue;
         }
         let every = f.int("intake.imap_poll_minutes", 15).max(1);
         let due = last.map(|t| chrono::Utc::now() - t > chrono::Duration::minutes(every)).unwrap_or(true);
         if due {
-            enqueue(st, Some(org_id), "imap_poll", json!({ "source_id": id })).await?;
+            enqueue(st, Some(org_id), job, json!({ "source_id": id })).await?;
         }
     }
+    Ok(())
+}
+
+/// The background job for a source: which kind of check it needs.
+pub fn poll_job_for(kind: &str) -> &'static str {
+    if kind == "imap" { "imap_poll" } else { "mail_poll" }
+}
+
+/// A Gmail or Outlook mailbox connected by sign-in: read new messages with
+/// attachments, newest first, skipping any read before.
+async fn poll_signed_in_mailbox(st: &AppState, org_id: Option<Uuid>, p: &Value) -> Result<()> {
+    use crate::mailoauth::{self, Provider};
+    let org_id = org_id.ok_or_else(|| anyhow!("mailbox job without company"))?;
+    let source_id: Uuid = p["source_id"].as_str().ok_or_else(|| anyhow!("no source id"))?.parse()?;
+    let (kind, config, job_id, plan): (String, Value, Option<Uuid>, String) = sqlx::query_as(
+        "SELECT s.kind, s.config, s.job_id, o.plan FROM intake_sources s JOIN orgs o ON o.id = s.org_id WHERE s.id=$1 AND s.org_id=$2 AND s.enabled",
+    ).bind(source_id).bind(org_id).fetch_one(&st.pool).await?;
+    let provider = Provider::parse(&kind).ok_or_else(|| anyhow!("not a signed-in mailbox"))?;
+    let f = flags::resolve(&st.pool, &st.flags, org_id, &plan, None).await?;
+    let status = |msg: String| async move {
+        sqlx::query("UPDATE intake_sources SET last_run_at=now(), last_status=$2 WHERE id=$1").bind(source_id).bind(msg).execute(&st.pool).await
+    };
+    let refresh_token = crypto::decrypt(&st.secret_key, config["refresh_token"].as_str().unwrap_or(""))?;
+    let tokens = match mailoauth::refresh(provider, &st.settings, &refresh_token).await {
+        Ok(t) => t,
+        Err(e) => {
+            status(format!("Error: the mailbox sign-in no longer works ({e}). Connect it again.")).await?;
+            return Ok(());
+        }
+    };
+    if let Some(new) = &tokens.refresh {
+        if new != &refresh_token {
+            let mut cfg = config.clone();
+            cfg["refresh_token"] = json!(crypto::encrypt(&st.secret_key, new)?);
+            sqlx::query("UPDATE intake_sources SET config=$2 WHERE id=$1").bind(source_id).bind(cfg).execute(&st.pool).await?;
+        }
+    }
+    let ids = match mailoauth::list_messages(provider, &st.settings, &tokens.access, config["folder"].as_str().unwrap_or("")).await {
+        Ok(ids) => ids,
+        Err(e) => { status(format!("Error: {e}")).await?; return Ok(()); }
+    };
+    let ids: Vec<String> = ids.into_iter().filter(|i| mailoauth::safe_id(i)).collect();
+    let seen: Vec<(String,)> = sqlx::query_as("SELECT message_id FROM mailbox_seen WHERE source_id=$1 AND message_id = ANY($2)")
+        .bind(source_id).bind(&ids).fetch_all(&st.pool).await?;
+    let seen: std::collections::HashSet<String> = seen.into_iter().map(|r| r.0).collect();
+    let cx = Context {
+        org_id,
+        user_id: None,
+        job_id,
+        source: "email".into(),
+        source_id: Some(source_id),
+        auto_merge: f.on("dedupe.auto_merge"),
+        webhook: f.on("integrations.webhook").then(|| f.str("integrations.webhook_url")),
+        consent_text: None,
+    };
+    let max = (f.int("limits.max_upload_mb", 20).max(1) as usize + 5) * 1024 * 1024 * 2;
+    let (mut read, mut failed) = (0, 0);
+    for id in ids.iter().filter(|i| !seen.contains(*i)) {
+        match mailoauth::raw_message(provider, &st.settings, &tokens.access, id, max).await {
+            Ok(raw) => {
+                for r in resumes_in_message(&raw) {
+                    let extra = hr_core::CandidateInput { name: r.from_name.clone().unwrap_or_default(), email: r.from_email.clone(), ..Default::default() };
+                    // The file name goes last: its ending says what kind of file it is.
+                    let label = format!("{} · {}", r.subject.chars().take(80).collect::<String>(), r.filename);
+                    let _ = intake::ingest_file(st, &cx, &label, r.bytes, Some(extra)).await;
+                    read += 1;
+                }
+            }
+            Err(_) => { failed += 1; continue; }
+        }
+        sqlx::query("INSERT INTO mailbox_seen (source_id, org_id, message_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING")
+            .bind(source_id).bind(org_id).bind(id).execute(&st.pool).await?;
+    }
+    status(if failed > 0 { format!("OK: {read} resume(s) read, {failed} message(s) couldn't be fetched and will be tried again") } else { format!("OK: {read} resume(s) read") }).await?;
     Ok(())
 }
 
@@ -278,7 +364,8 @@ async fn poll_inbox(st: &AppState, org_id: Option<Uuid>, p: &Value) -> Result<()
     for raw in raws {
         for r in resumes_in_message(&raw) {
             let extra = hr_core::CandidateInput { name: r.from_name.clone().unwrap_or_default(), email: r.from_email.clone(), ..Default::default() };
-            let label = format!("{} ({})", r.filename, r.subject);
+            // The file name goes last: its ending says what kind of file it is.
+                    let label = format!("{} · {}", r.subject.chars().take(80).collect::<String>(), r.filename);
             let _ = intake::ingest_file(st, &cx, &label, r.bytes, Some(extra)).await;
             count += 1;
         }

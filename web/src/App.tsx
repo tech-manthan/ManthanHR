@@ -21,6 +21,7 @@ import Billing from './pages/Billing';
 import Settings from './pages/Settings';
 import Careers from './pages/Careers';
 import JoinPublic from './pages/JoinPublic';
+import Talent from './pages/Talent';
 
 // The call screen pulls in the LiveKit library, so it loads only when used.
 const Room = lazy(() => import('./pages/Room'));
@@ -56,6 +57,7 @@ export default function App() {
         <Route path="jobs/:id" element={<Jobs />} />
         <Route path="candidates" element={<Candidates />} />
         <Route path="candidates/:id" element={<CandidateDetail />} />
+        <Route path="talent" element={<Talent />} />
         <Route path="pipeline" element={<Pipeline />} />
         <Route path="interviews" element={<Interviews />} />
         <Route path="interviews/:id" element={<InterviewDetail />} />

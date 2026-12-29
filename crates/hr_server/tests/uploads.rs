@@ -4,7 +4,7 @@
 //! also run them against S3-style storage such as MinIO.
 
 use hr_server::config::Settings;
-use hr_server::{app, build_state, MIGRATOR};
+use hr_server::{app, build_state};
 use reqwest::multipart::{Form, Part};
 use reqwest::{Client, StatusCode};
 use serde_json::{json, Value};
@@ -45,7 +45,6 @@ async fn start_with(change: impl FnOnce(&mut Settings)) -> Srv {
     let mut settings = settings;
     change(&mut settings);
     let st = build_state(settings).await.expect("state");
-    MIGRATOR.run(&st.pool).await.expect("migrate");
     let pool = st.pool.clone();
     let keep = st.clone();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
