@@ -131,5 +131,10 @@ pub async fn apply(State(st): State<AppState>, ip: crate::limit::ClientIp, Path(
         sqlx::query("UPDATE candidates SET whatsapp_opt_in=true, whatsapp_opt_in_at=now(), whatsapp_opt_in_how='ticked the box on the careers page' WHERE id=$1 AND org_id=$2")
             .bind(cid).bind(org.id).execute(&st.pool).await?;
     }
-    Ok(Json(json!({ "ok": true, "message": format!("Thanks for applying to {}. The team will be in touch.", org.name) })))
+    // The person's own page, where they can follow this application.
+    let status_link = match (f.on("candidates.self_service"), r.candidate_id) {
+        (true, Some(cid)) => Some(super::selfservice::new_link(&st, org.id, cid).await?),
+        _ => None,
+    };
+    Ok(Json(json!({ "ok": true, "message": format!("Thanks for applying to {}. The team will be in touch.", org.name), "status_link": status_link })))
 }

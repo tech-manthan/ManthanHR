@@ -79,6 +79,7 @@ function JobPage({ slug, jobId }: { slug: string; jobId: string }) {
   }, [r.data]);
   const [err, setErr] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [statusLink, setStatusLink] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   if (r.loading && !r.data) return <div className="public"><Loading /></div>;
@@ -100,8 +101,10 @@ function JobPage({ slug, jobId }: { slug: string; jobId: string }) {
     fd.append('resume', file);
     setBusy(true);
     try {
-      const res = await api.publicPost<{ ok: boolean; message?: string }>(`/public/careers/${encodeURIComponent(slug)}/jobs/${encodeURIComponent(jobId)}/apply`, fd);
+      const res = await api.publicPost<{ ok: boolean; message?: string; status_link?: string | null }>(`/public/careers/${encodeURIComponent(slug)}/jobs/${encodeURIComponent(jobId)}/apply`, fd);
       setDone(res.message || 'Thanks for applying. The team will be in touch.');
+      setStatusLink((res as { status_link?: string | null }).status_link || null);
+      setStatusLink(res.status_link || null);
     } catch (e2) { setErr((e2 as Error).message); } finally { setBusy(false); }
   };
 
@@ -116,7 +119,7 @@ function JobPage({ slug, jobId }: { slug: string; jobId: string }) {
           <div className="pre">{job.description}</div>
         </section>
         <section className="side card col gap16" style={{ alignSelf: 'flex-start' }}>
-          {done ? <div className="col"><h2 className="h3">Application sent</h2><p>{done}</p></div> : (
+          {done ? <div className="col"><h2 className="h3">Application sent</h2><p>{done}</p>{statusLink && <p className="small">Keep this private link to see where your application stands, send a newer resume or ask about your data: <a href={statusLink}>{statusLink}</a></p>}</div> : (
             <form className="col" onSubmit={send}>
               <h2 className="h3">Apply for this role</h2>
               <label className="f">Full name<input required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoComplete="name" /></label>

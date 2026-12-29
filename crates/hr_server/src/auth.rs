@@ -124,6 +124,17 @@ impl CurrentUser {
     }
 }
 
+/// A team member as if they were signed in, for work done on their behalf
+/// (such as an interview a candidate booked from the times they offered).
+pub async fn as_user(st: &AppState, user: Uuid) -> ApiResult<CurrentUser> {
+    let row: Option<(Uuid, Uuid, String, String, String, String)> = sqlx::query_as(
+        "SELECT u.id, u.org_id, u.email, u.name, u.role, o.plan FROM users u JOIN orgs o ON o.id=u.org_id WHERE u.id=$1 AND u.active")
+        .bind(user).fetch_optional(&st.pool).await?;
+    let (id, org_id, email, name, role, plan) = row.ok_or_else(|| ApiError::bad_request("The person who offered these times is no longer on the team."))?;
+    let flags = crate::flags::resolve(&st.pool, &st.flags, org_id, &plan, Some(id)).await?;
+    Ok(CurrentUser { id, org_id, email, name, role: Role::parse(&role).unwrap_or(Role::Viewer), plan, token: String::new(), flags })
+}
+
 /// The company a session token belongs to, if it is current. Used before
 /// a request runs, to tell the database which company's rows it may see.
 pub async fn session_org(pool: &sqlx::PgPool, token: &str) -> Option<Uuid> {

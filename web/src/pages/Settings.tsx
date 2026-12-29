@@ -5,6 +5,7 @@ import { ErrorNote, PageHead, useLoad } from '../components/ui';
 import { WhatsAppSettings } from '../components/WhatsApp';
 import { BoardAccounts } from '../components/JobBoards';
 import { OfferSettings } from '../components/Offers';
+import { BgvSettings } from '../components/CandidateExtras';
 import type { Org } from '../types';
 
 export default function Settings() {
@@ -17,6 +18,7 @@ export default function Settings() {
       {can('admin') && <WhatsAppSettings />}
       {can('admin') && <BoardAccounts />}
       {can('admin') && <OfferSettings />}
+      {can('admin') && <BgvSettings />}
     </main>
   );
 }

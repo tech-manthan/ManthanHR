@@ -2,10 +2,12 @@ pub mod agency;
 pub mod ai;
 pub mod analytics;
 pub mod approvals;
+pub mod assessments;
 pub mod boards;
 pub mod applications;
 pub mod auth;
 pub mod candidates;
+pub mod checks;
 pub mod export;
 pub mod flags;
 pub mod hooks;
@@ -20,6 +22,7 @@ pub mod outreach;
 pub mod public;
 pub mod recordings;
 pub mod referrals;
+pub mod selfservice;
 pub mod uploads;
 pub mod whatsapp;
 
@@ -142,6 +145,29 @@ pub fn api() -> Router<AppState> {
         .route("/referrals/me", get(referrals::mine))
         .route("/referrals", get(referrals::all))
         .route("/referrals/{id}/{action}", post(referrals::set_bonus))
+        .route("/candidates/{id}/self-service-link", post(selfservice::link_for))
+        .route("/candidates/{id}/export-data", get(selfservice::export_person))
+        .route("/data-requests", get(selfservice::list_requests))
+        .route("/data-requests/{id}", post(selfservice::close_request))
+        .route("/public/me", post(selfservice::page))
+        .route("/public/me/request", post(selfservice::ask))
+        .route("/applications/{id}/booking", post(selfservice::offer_times))
+        .route("/public/book", post(selfservice::booking_page))
+        .route("/public/book/pick", post(selfservice::pick))
+        .route("/assessments", get(assessments::list).post(assessments::create))
+        .route("/assessments/{id}", axum::routing::delete(assessments::delete))
+        .route("/applications/{id}/assessments", get(assessments::results).post(assessments::send))
+        .route("/assessment-results/{id}/review", post(assessments::review))
+        .route("/public/test", post(assessments::public_view))
+        .route("/public/test/start", post(assessments::public_start))
+        .route("/public/test/submit", post(assessments::public_submit))
+        .route("/applications/{id}/checks", get(checks::list))
+        .route("/applications/{id}/references", post(checks::ask_reference))
+        .route("/applications/{id}/background-check", post(checks::ask_background))
+        .route("/background-checks/partner", get(checks::get_bgv).put(checks::put_bgv))
+        .route("/public/reference", post(checks::public_reference))
+        .route("/public/reference/answer", post(checks::public_answer))
+        .route("/public/checks/callback", post(checks::callback))
         .route("/agency/join", post(agency::join))
         .route("/agency/login", post(agency::login))
         .route("/agency/logout", post(agency::logout))
@@ -169,6 +195,7 @@ pub fn api() -> Router<AppState> {
             .route("/public/careers/{slug}/jobs/{job_id}/apply", post(public::apply))
             .route("/agency/jobs/{id}/submit", post(agency::submit))
             .route("/referrals/refer", post(referrals::refer))
+            .route("/public/me/resume", post(selfservice::new_resume))
             .layer(DefaultBodyLimit::max(52 * 1024 * 1024)))
         .merge(Router::new()
             .route("/agent/sessions/{room}/notes", post(ai::agent_note))

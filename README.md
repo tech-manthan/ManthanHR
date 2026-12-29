@@ -201,6 +201,36 @@ it uses.
   in `referrals.bonus_amount` becomes due after
   `referrals.bonus_after_days`; an admin marks it paid. ManthanHR records
   bonuses and pays nothing itself.
+- **The candidate's own page** (`candidates.self_service`, off). After
+  applying on the careers page, a person gets a private link (also made by
+  HR from the candidate's page) where they see each application's status
+  in plain words, upcoming interviews, tests and booking links waiting for
+  them, can send a newer resume (their profile and scores update), and
+  can ask the company to delete, export or correct their data, or to move
+  an interview. Requests land on the Candidate requests page; the answer
+  shows on the person's page, and an admin can download everything kept
+  about them as JSON.
+- **Picking an interview time** (`interviews.self_booking`, off). A
+  recruiter offers up to 20 times; times when anyone taking part already
+  has an interview are left out. The candidate picks one from a private
+  link, and the interview is made with its usual consent steps. Only the
+  first pick counts. Syncing with Google or Outlook calendars is not built
+  (see below).
+- **Tests** (`assessments.tests`, off). Questions of one choice, several
+  choices, a written answer, or a link to work done elsewhere (such as a
+  HackerRank or GitHub link). The right answers never reach the person;
+  choices are marked by the server, and interviewers give points for the
+  rest. A time limit starts when the person presses Start; late answers
+  are kept and marked late.
+- **References** (`checks.references`, off). Once the candidate has named a
+  referee and agreed, HR makes a private link for the referee, who agrees
+  to share their answers before answering the company's questions
+  (`checks.reference_questions`), or declines.
+- **Background checks** (`checks.background`, off). An admin connects the
+  company's verification partner (AuthBridge, SpringVerify, IDfy or an
+  adapter), records how the candidate gave written consent, and picks the
+  checks. The partner's signed callback sets the result; ManthanHR keeps
+  only its status, summary and report link.
 
 ### Not built yet
 
@@ -358,6 +388,8 @@ The tests run the real server against the `hr_test` database. They cover:
   (`tests/phase3.rs`)
 - reports, approvals, offer letters with a stand-in e-signature service,
   and referrals (`tests/hiring.rs`)
+- the candidate's own page, data requests, picking a time, tests,
+  references and background checks (`tests/candidate_side.rs`)
 - row-level security (`tests/row_security.rs`), Gmail and Outlook sign-in
   against stand-ins for Google and Microsoft (`tests/mail_signin.rs`), and
   the meaning match and talent search (`tests/matching.rs`)

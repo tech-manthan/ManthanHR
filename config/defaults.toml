@@ -293,3 +293,39 @@ kind = "config"
 default = 90
 admin_editable = true
 description = "Days after the hire before a referral bonus is due"
+
+[flags."candidates.self_service"]
+kind = "feature"
+default = false
+admin_editable = true
+description = "Candidates get a private page to follow their applications, send a newer resume and ask about their data"
+
+[flags."interviews.self_booking"]
+kind = "feature"
+default = false
+admin_editable = true
+description = "Offer candidates a few interview times; they pick one from a private link"
+
+[flags."assessments.tests"]
+kind = "feature"
+default = false
+admin_editable = true
+description = "Tests and quizzes sent to candidates, with choice questions marked automatically"
+
+[flags."checks.references"]
+kind = "feature"
+default = false
+admin_editable = true
+description = "Reference checks by a private form for each referee the candidate names"
+
+[flags."checks.reference_questions"]
+kind = "config"
+default = ["How do you know the candidate, and for how long?", "What were their main responsibilities?", "What are their strongest skills?", "What could they improve?", "Would you work with them again? Why?"]
+admin_editable = true
+description = "Questions on the reference form"
+
+[flags."checks.background"]
+kind = "feature"
+default = false
+admin_editable = true
+description = "Background checks through a verification partner, with the candidate's written consent"

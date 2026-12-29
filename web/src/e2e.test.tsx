@@ -89,6 +89,14 @@ run('every screen against a real server', () => {
     await call('PUT', '/flags/approvals.offers', s.token, { value: false });
     const sent = await call('POST', `/offers/${off.id}/send`, s.token);
     seed.offerToken = String(sent.link).split('#')[1];
+    for (const f of ['candidates.self_service', 'interviews.self_booking', 'assessments.tests', 'checks.references', 'checks.background']) await call('PUT', `/flags/${f}`, s.token, { value: true });
+    seed.meToken = String((await call('POST', `/candidates/${seed.cand}/self-service-link`, s.token)).link).split('#')[1];
+    const when = new Date(Date.now() + 3 * 86400000).toISOString();
+    seed.bookToken = String((await call('POST', `/applications/${seed.app}/booking`, s.token, { slots: [when], mode: 'phone', duration_min: 30 })).link).split('#')[1];
+    const test = await call('POST', '/assessments', s.token, { name: 'Backend basics', questions: [{ id: 'q1', kind: 'choice', text: 'Which is a database?', options: ['PostgreSQL', 'React'], answer: [0], points: 1 }] });
+    seed.testToken = String((await call('POST', `/applications/${seed.app}/assessments`, s.token, { assessment_id: test.id })).link).split('#')[1];
+    seed.refToken = String((await call('POST', `/applications/${seed.app}/references`, s.token, { referee_name: 'Mona Shah', candidate_agreed: true })).link).split('#')[1];
+    await call('POST', '/public/me/request', undefined, { token: seed.meToken, kind: 'export' });
     const ag = await call('POST', '/agencies', s.token, { name: 'TalentBridge' });
     await call('PUT', `/agencies/${ag.id}/jobs`, s.token, { job_ids: [job.id] });
     const inv = await call('POST', `/agencies/${ag.id}/users`, s.token, { email: `tara-${Date.now()}@agency.example`, name: 'Tara' });
@@ -120,7 +128,10 @@ run('every screen against a real server', () => {
     ['referrals', () => '/referrals', /Your referral link/],
     ['approvals', () => '/approvals', /Approvals/],
     ['offer on the candidate page', () => `/candidates/${seed.cand}`, /Offer letter[\s\S]*welcome aboard/],
-    ['settings for offers', () => '/settings', /Offer letters[\s\S]*E-signature service/],
+    ['settings for offers', () => '/settings', /Offer letters[\s\S]*E-signature service[\s\S]*Background checks/],
+    ['tests', () => '/tests', /Backend basics/],
+    ['candidate requests', () => '/data-requests', /A copy of their data/],
+    ['candidate page extras', () => `/candidates/${seed.cand}`, /Let them pick a time[\s\S]*Tests[\s\S]*References and checks[\s\S]*Their own page/],
     ['setup', () => '/setup', /company/i],
     ['careers', () => `/careers/${seed.slug}`, /Backend Engineer/],
     ['careers job', () => `/careers/${seed.slug}/jobs/${seed.job}`, /Apply for this role/],
@@ -141,6 +152,20 @@ run('every screen against a real server', () => {
     const el = await show('/offer', /welcome aboard/);
     expect(el.textContent).toMatch(/Your offer from Acme Test[\s\S]*Accept offer/);
   }, 15000);
+
+  for (const [name, path, key, want] of [
+    ['their own page', '/me', 'meToken', /where things stand[\s\S]*Backend Engineer/],
+    ['picking a time', '/book', 'bookToken', /Pick a time for/],
+    ['a test', '/test', 'testToken', /Backend basics[\s\S]*Start/],
+    ['a reference form', '/reference', 'refToken', /A reference for Asha Rao/],
+  ] as [string, string, string, RegExp][]) {
+    it(`shows ${name} from its private link`, async () => {
+      window.location.hash = seed[key];
+      const el = await show(path, want);
+      expect([...el.querySelectorAll('[role=alert]')].map((a) => a.textContent)).toEqual([]);
+      expect(el.textContent).toMatch(want);
+    }, 15000);
+  }
 
   it('signs out to the sign-in page without a token', async () => {
     localStorage.removeItem('manthanhr.token');

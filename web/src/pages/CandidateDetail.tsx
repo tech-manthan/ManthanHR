@@ -1,5 +1,6 @@
 import { WhatsAppPanel } from '../components/WhatsApp';
 import { OfferPanel } from '../components/Offers';
+import { ChecksPanel, OfferTimes, SelfServiceLink, TestsPanel } from '../components/CandidateExtras';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, download, qs } from '../api';
@@ -118,6 +119,10 @@ export default function CandidateDetail() {
 
           {flag('outreach.whatsapp') && can('recruiter') && <WhatsAppPanel candidateId={c.id} />}
           {app && flag('offers.letters') && can('recruiter') && <OfferPanel appId={app.id} />}
+          {app && flag('interviews.self_booking') && can('recruiter') && <OfferTimes appId={app.id} />}
+          {app && <TestsPanel appId={app.id} />}
+          {app && <ChecksPanel appId={app.id} />}
+          {flag('candidates.self_service') && can('recruiter') && <section className="card col gap8"><h2 className="h3">Their own page</h2><SelfServiceLink candidateId={c.id} /></section>}
 
           <section className="card col gap8">
             <h2 className="h3">Privacy</h2>
