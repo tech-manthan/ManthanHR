@@ -15,6 +15,7 @@ const MAIN: NavDef[] = [
   { to: '/interviews', label: 'Interviews', icon: 'interviews', flag: 'interviews.scheduling' },
   { to: '/intake', label: 'Intake sources', icon: 'intake', min: 'recruiter' },
   { to: '/agents', label: 'AI agents', icon: 'agents', min: 'recruiter' },
+  { to: '/agencies', label: 'Agencies', icon: 'roles', min: 'recruiter', flag: 'agency.portal' },
 ];
 const ADMIN: NavDef[] = [
   { to: '/flags', label: 'Feature flags', icon: 'flags', min: 'admin' },

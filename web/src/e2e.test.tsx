@@ -32,7 +32,7 @@ const seed: Record<string, string> = {};
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 
-async function show(path: string) {
+async function show(path: string, want?: RegExp) {
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
@@ -47,7 +47,7 @@ async function show(path: string) {
   for (let i = 0; i < 60; i++) {
     await act(async () => { await new Promise((r) => setTimeout(r, 100)); });
     const t = host.textContent || '';
-    if (t.length > 40 && !/Loading|Opening ManthanHR/.test(t)) break;
+    if (t.length > 40 && !/Loading|Opening ManthanHR/.test(t) && (!want || want.test(t))) break;
   }
   return host;
 }
@@ -83,6 +83,12 @@ run('every screen against a real server', () => {
     seed.guest = guest ? String(guest.link).split('/interview/')[1] : '';
     localStorage.setItem('manthanhr.server', URL!);
     localStorage.setItem('manthanhr.token', s.token);
+    for (const f of ['agency.portal', 'outreach.whatsapp', 'jobs.multiposting']) await call('PUT', `/flags/${f}`, s.token, { value: true });
+    const ag = await call('POST', '/agencies', s.token, { name: 'TalentBridge' });
+    await call('PUT', `/agencies/${ag.id}/jobs`, s.token, { job_ids: [job.id] });
+    const inv = await call('POST', `/agencies/${ag.id}/users`, s.token, { email: `tara-${Date.now()}@agency.example`, name: 'Tara' });
+    const j = await call('POST', '/agency/join', undefined, { token: String(inv.invite_url).split('#')[1], password: 'a long agency password' });
+    sessionStorage.setItem('manthanhr.agencyToken', j.token);
   }, 30000);
 
   const screens: [string, () => string, RegExp][] = [
@@ -100,6 +106,11 @@ run('every screen against a real server', () => {
     ['roles', () => '/roles', /Riya Owner/],
     ['billing', () => '/billing', /Open jobs/],
     ['settings', () => '/settings', /Change your password/],
+    ['settings for WhatsApp and job boards', () => '/settings', /WhatsApp Business[\s\S]*Job boards/],
+    ['talent search', () => '/talent', /Talent search/],
+    ['agencies', () => '/agencies', /TalentBridge/],
+    ['agency sign-in', () => '/agency/login', /Agency sign-in/],
+    ['agency portal', () => '/agency', /Jobs from Acme Test[\s\S]*Backend Engineer/],
     ['setup', () => '/setup', /company/i],
     ['careers', () => `/careers/${seed.slug}`, /Backend Engineer/],
     ['careers job', () => `/careers/${seed.slug}/jobs/${seed.job}`, /Apply for this role/],
@@ -108,7 +119,7 @@ run('every screen against a real server', () => {
 
   for (const [name, path, want] of screens) {
     it(`shows ${name}`, async () => {
-      const el = await show(path());
+      const el = await show(path(), want);
       const alerts = [...el.querySelectorAll('[role=alert]')].map((a) => a.textContent);
       expect(alerts, `${name} shows an error`).toEqual([]);
       expect(el.textContent).toMatch(want);

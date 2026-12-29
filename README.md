@@ -120,13 +120,60 @@ built and how to run it.
   - Talent search: ask in plain words ("backend people in Pune with Kafka,
     3+ years") and everyone who ever applied is ranked with the reasons.
 
+## What's built (phase 3)
+
+Each part is behind its own feature flag, so a company turns on only what
+it uses.
+
+- **Job boards** (`jobs.feeds` on by default, `jobs.multiposting` off).
+  - Every company's open careers-page jobs are published as an XML feed
+    (`/api/v1/public/careers/<company>/feed.xml`, the layout most boards and
+    aggregators read) and a JSON feed. Each job's link carries
+    `?source=<board>`, so an application is marked with the board it came
+    from.
+  - Careers job pages carry schema.org `JobPosting` data, which is how jobs
+    appear in Google's job search.
+  - Posting through a board: an admin adds the board's posting address and
+    key (from the board's own partner or employer API, or an n8n or Zapier
+    webhook that posts for you). Recruiters press Post on a job; the server
+    sends it, shows the board's link, and takes the posting down by itself
+    when the job closes. Naukri, Indeed, LinkedIn and foundit each need a
+    partner agreement with that board, so ManthanHR speaks one simple JSON
+    format and a small adapter (an n8n workflow is enough) turns it into a
+    board's own API. Nothing is scraped and nothing posts without a press.
+- **WhatsApp** (`outreach.whatsapp`, off by default), through Meta's
+  official WhatsApp Business Cloud API and the company's own number.
+  - HR sends each message by pressing Send on a candidate; the app never
+    sends on its own.
+  - Approved templates go only to people who agreed to WhatsApp messages:
+    the optional tick box on the careers form, HR recording how the person
+    agreed, or the person sending START. STOP turns messages off. Free-text
+    replies are allowed only within 24 hours of the person's last message,
+    as WhatsApp requires.
+  - People can send their resume to the company's number. The webhook's
+    signature is checked with the app secret, and the file goes into the
+    pool (or a chosen job) like any other resume.
+  - Meta may charge the company for template messages on its own Meta
+    account. ManthanHR charges nothing for this.
+- **Agency portal** (`agency.portal`, off by default).
+  - An admin adds an agency, shares chosen jobs with it and makes invite
+    links for its recruiters (the link works once, for 7 days; the admin
+    sends it on).
+  - Agencies sign in at `/agency/login` with their own accounts, separate
+    from company users. They see only the jobs shared with them, put
+    candidates forward with a resume and a tick that the candidate agreed,
+    and follow each submission's progress in plain words (Received, Being
+    reviewed, Interviewing, Offer, Hired, Not going ahead). They never see
+    scores, notes or anyone else's candidates.
+  - The first agency to put a new person forward owns them for the
+    agency's ownership period (90 days by default). Someone already in the
+    company's system doesn't count as the agency's.
+
 ### Not built yet
 
 - A test of call recording with a real LiveKit Egress recorder. The code
   for it is built and tested against LiveKit's documented API with stand-ins;
   uploaded recordings are tested end to end.
-- Phase 3 work: job boards, WhatsApp sending through the Business API and
-  the agency portal.
 
 The app never sends email or messages to candidates by itself, and it does
 not scrape LinkedIn or any other site. HR contacts people by hand.
@@ -273,6 +320,9 @@ The tests run the real server against the `hr_test` database. They cover:
 - recordings: encoding into streams, signed playback links, crafted video
   files, withdrawn consent and LiveKit's webhook (`tests/recordings.rs`,
   needs ffmpeg)
+- job board feeds and posting, WhatsApp sending and Meta's webhook, and the
+  agency portal, against stand-ins for a job board and Meta
+  (`tests/phase3.rs`)
 - row-level security (`tests/row_security.rs`), Gmail and Outlook sign-in
   against stand-ins for Google and Microsoft (`tests/mail_signin.rs`), and
   the meaning match and talent search (`tests/matching.rs`)

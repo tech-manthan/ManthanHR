@@ -1,3 +1,4 @@
+import { WhatsAppPanel } from '../components/WhatsApp';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, download, qs } from '../api';
@@ -113,6 +114,8 @@ export default function CandidateDetail() {
             <textarea className="in" rows={5} value={notes} disabled={!can('recruiter')} onChange={(e) => setNotes(e.target.value)} placeholder="Only your team sees these." />
             {can('recruiter') && notes !== (c.notes || '') && <button className="btn sm" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => run(async () => { await api.patch(`/candidates/${c.id}`, { notes }); d.reload(); }, 'Notes saved')}>Save notes</button>}
           </section>
+
+          {flag('outreach.whatsapp') && can('recruiter') && <WhatsAppPanel candidateId={c.id} />}
 
           <section className="card col gap8">
             <h2 className="h3">Privacy</h2>

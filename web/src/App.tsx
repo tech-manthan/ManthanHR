@@ -22,6 +22,8 @@ import Settings from './pages/Settings';
 import Careers from './pages/Careers';
 import JoinPublic from './pages/JoinPublic';
 import Talent from './pages/Talent';
+import Agencies from './pages/Agencies';
+import { AgencyHome, AgencyJoin, AgencyLogin } from './pages/AgencyPortal';
 
 // The call screen pulls in the LiveKit library, so it loads only when used.
 const Room = lazy(() => import('./pages/Room'));
@@ -48,6 +50,9 @@ export default function App() {
       <Route path="/careers/:slug" element={<Careers />} />
       <Route path="/careers/:slug/jobs/:jobId" element={<Careers />} />
       <Route path="/interview/:token" element={<JoinPublic />} />
+      <Route path="/agency" element={<AgencyHome />} />
+      <Route path="/agency/login" element={<AgencyLogin />} />
+      <Route path="/agency/join" element={<AgencyJoin />} />
       <Route path="/interview/:token/room" element={<Suspense fallback={<Loading />}><Room guest /></Suspense>} />
       <Route path="/setup" element={<Private><Setup /></Private>} />
       <Route path="/interviews/:id/room" element={<Private><Suspense fallback={<Loading />}><Room /></Suspense></Private>} />
@@ -63,6 +68,7 @@ export default function App() {
         <Route path="interviews/:id" element={<InterviewDetail />} />
         <Route path="intake" element={<Intake />} />
         <Route path="agents" element={<Agents />} />
+        <Route path="agencies" element={<Agencies />} />
         <Route path="flags" element={<Flags />} />
         <Route path="roles" element={<Roles />} />
         <Route path="billing" element={<Billing />} />

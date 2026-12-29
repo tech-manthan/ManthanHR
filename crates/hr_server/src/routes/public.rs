@@ -50,6 +50,8 @@ pub async fn careers_job(State(st): State<AppState>, Path((slug, job_id)): Path<
     Ok(Json(json!({
         "company": { "name": org.name, "brand_color": org.brand_color, "slug": org.slug },
         "job": public_job(&job),
+        "schema_org": super::boards::json_ld(&st, &org, &job),
+        "whatsapp": crate::flags::resolve(&st.pool, &st.flags, org.id, &org.plan, None).await?.on("outreach.whatsapp"),
         "consent_text": org.consent_text,
         "privacy_email": org.privacy_email,
     })))
@@ -93,11 +95,17 @@ pub async fn apply(State(st): State<AppState>, ip: crate::limit::ClientIp, Path(
     if !hr_core::extract::is_resume_file(std::path::Path::new(&fname)) {
         return Err(ApiError::bad_request("Attach your resume as a PDF, Word (.docx), RTF or text file."));
     }
+    // Which job board sent the person, from the feed's ?source= link.
+    let source = match get("source").as_deref().and_then(super::boards::clean_source) {
+        Some(s) if s != "careers" && s != "careers_page" => format!("job_board:{s}"),
+        _ => "careers_page".into(),
+    };
+    let whatsapp_ok = get("whatsapp_opt_in").as_deref() == Some("true") && f.on("outreach.whatsapp");
     let cx = Context {
         org_id: org.id,
         user_id: None,
         job_id: Some(job_id),
-        source: "careers_page".into(),
+        source,
         source_id: None,
         auto_merge: f.on("dedupe.auto_merge"),
         webhook: f.on("integrations.webhook").then(|| f.str("integrations.webhook_url")),
@@ -115,6 +123,10 @@ pub async fn apply(State(st): State<AppState>, ip: crate::limit::ClientIp, Path(
     let r = intake::ingest_file(&st, &cx, &fname, bytes, Some(extra)).await?;
     if r.outcome == intake::Outcome::Failed {
         return Err(ApiError::bad_request("We couldn't read your resume file. Please try a PDF or Word file."));
+    }
+    if let (true, Some(cid)) = (whatsapp_ok, r.candidate_id) {
+        sqlx::query("UPDATE candidates SET whatsapp_opt_in=true, whatsapp_opt_in_at=now(), whatsapp_opt_in_how='ticked the box on the careers page' WHERE id=$1 AND org_id=$2")
+            .bind(cid).bind(org.id).execute(&st.pool).await?;
     }
     Ok(Json(json!({ "ok": true, "message": format!("Thanks for applying to {}. The team will be in touch.", org.name) })))
 }

@@ -50,6 +50,12 @@ pub async fn run(st: AppState) {
             if let Err(e) = crate::routes::matching::schedule(&st).await {
                 tracing::warn!(error = %e, "could not schedule meaning matches");
             }
+            if let Err(e) = crate::routes::agency::clear_stale(&st).await {
+                tracing::warn!(error = %e, "could not clear old agency sessions");
+            }
+            if let Err(e) = crate::routes::boards::schedule(&st).await {
+                tracing::warn!(error = %e, "could not take down closed jobs' postings");
+            }
             if let Err(e) = crate::routes::mail::clear_stale(&st).await {
                 tracing::warn!(error = %e, "could not clear old mailbox sign-ins");
             }
@@ -85,6 +91,11 @@ pub async fn run_one(st: &AppState) -> Result<bool> {
         "webhook" => deliver_webhook(st, &payload).await,
         "imap_poll" => poll_inbox(st, org_id, &payload).await,
         "mail_poll" => poll_signed_in_mailbox(st, org_id, &payload).await,
+        "board_post" => match payload["posting_id"].as_str().and_then(|v| v.parse().ok()) {
+            Some(id) => crate::routes::boards::run_posting(st, id).await,
+            None => Err(anyhow!("no posting id")),
+        },
+        "whatsapp_media" => crate::routes::whatsapp::fetch_media(st, &payload).await,
         "semantic_score" => match org_id {
             Some(o) => crate::routes::matching::run_for_org(st, o).await,
             None => Err(anyhow!("no company")),

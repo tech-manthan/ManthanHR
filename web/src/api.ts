@@ -61,10 +61,11 @@ export function apiUrl(path: string): string {
 
 type Body = Record<string, unknown> | unknown[] | FormData | undefined;
 
-export async function request<T = any>(method: string, path: string, body?: Body, opts: { auth?: boolean } = {}): Promise<T> {
+export async function request<T = any>(method: string, path: string, body?: Body, opts: { auth?: boolean; bearer?: string } = {}): Promise<T> {
   const headers: Record<string, string> = {};
-  const t = token.get();
-  if (t && opts.auth !== false) headers.Authorization = `Bearer ${t}`;
+  // An agency portal session carries its own token and never the company one.
+  const t = opts.bearer ?? token.get();
+  if (t && (opts.auth !== false || opts.bearer)) headers.Authorization = `Bearer ${t}`;
   let payload: BodyInit | undefined;
   if (body instanceof FormData) payload = body;
   else if (body !== undefined) {
@@ -83,7 +84,7 @@ export async function request<T = any>(method: string, path: string, body?: Body
     try { data = JSON.parse(text); } catch { data = text; }
   }
   if (!res.ok) {
-    if (res.status === 401 && opts.auth !== false && t) onUnauthorized?.();
+    if (res.status === 401 && opts.auth !== false && !opts.bearer && t) onUnauthorized?.();
     const msg = (data && typeof data === 'object' && data.error) || `The server answered ${res.status}.`;
     throw new ApiError(res.status, (data && data.code) || 'error', msg);
   }

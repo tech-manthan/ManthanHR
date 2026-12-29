@@ -1,4 +1,6 @@
+pub mod agency;
 pub mod ai;
+pub mod boards;
 pub mod applications;
 pub mod auth;
 pub mod candidates;
@@ -15,6 +17,7 @@ pub mod outreach;
 pub mod public;
 pub mod recordings;
 pub mod uploads;
+pub mod whatsapp;
 
 use crate::state::AppState;
 use axum::extract::DefaultBodyLimit;
@@ -101,6 +104,28 @@ pub fn api() -> Router<AppState> {
         .route("/public/interviews/{token}/join", post(interviews::public_join))
         .route("/public/careers/{slug}", get(public::careers))
         .route("/public/careers/{slug}/jobs/{job_id}", get(public::careers_job))
+        .route("/public/careers/{slug}/feed.xml", get(boards::feed_xml))
+        .route("/public/careers/{slug}/feed.json", get(boards::feed_json))
+        .route("/job-boards", get(boards::list_boards).post(boards::create_board))
+        .route("/job-boards/{id}", axum::routing::delete(boards::delete_board))
+        .route("/jobs/{id}/postings", get(boards::list_postings).post(boards::post_job))
+        .route("/jobs/{id}/postings/{pid}", axum::routing::delete(boards::take_down))
+        .route("/whatsapp/account", get(whatsapp::get_account).put(whatsapp::put_account).delete(whatsapp::delete_account))
+        .route("/candidates/{id}/whatsapp", get(whatsapp::thread).post(whatsapp::send))
+        .route("/candidates/{id}/whatsapp/consent", put(whatsapp::set_consent))
+        .route("/public/whatsapp/webhook", get(whatsapp::verify).post(whatsapp::webhook))
+        .route("/agencies", get(agency::list).post(agency::create))
+        .route("/agencies/{id}", patch(agency::patch).delete(agency::delete))
+        .route("/agencies/{id}/users", post(agency::invite))
+        .route("/agencies/{id}/users/{uid}", axum::routing::delete(agency::remove_user))
+        .route("/agencies/{id}/jobs", put(agency::set_jobs))
+        .route("/agencies/{id}/submissions", get(agency::submissions))
+        .route("/agency/join", post(agency::join))
+        .route("/agency/login", post(agency::login))
+        .route("/agency/logout", post(agency::logout))
+        .route("/agency/me", get(agency::me))
+        .route("/agency/jobs", get(agency::my_jobs))
+        .route("/agency/submissions", get(agency::my_submissions))
         // Most requests are small JSON. Keeping their limit low stops anyone
         // from tying up memory with huge bodies on doors anyone can reach.
         .layer(DefaultBodyLimit::max(SMALL_BODY))
@@ -120,6 +145,7 @@ pub fn api() -> Router<AppState> {
             .layer(DefaultBodyLimit::max(50 * 1024 * 1024)))
         .merge(Router::new()
             .route("/public/careers/{slug}/jobs/{job_id}/apply", post(public::apply))
+            .route("/agency/jobs/{id}/submit", post(agency::submit))
             .layer(DefaultBodyLimit::max(52 * 1024 * 1024)))
         .merge(Router::new()
             .route("/agent/sessions/{room}/notes", post(ai::agent_note))

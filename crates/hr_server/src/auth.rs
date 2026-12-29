@@ -75,7 +75,7 @@ pub fn check_password_rules(pw: &str) -> ApiResult<()> {
     Ok(())
 }
 
-fn token_hash(token: &str) -> String {
+pub fn token_hash(token: &str) -> String {
     hex::encode(Sha256::digest(token.as_bytes()))
 }
 
@@ -127,7 +127,12 @@ impl CurrentUser {
 /// The company a session token belongs to, if it is current. Used before
 /// a request runs, to tell the database which company's rows it may see.
 pub async fn session_org(pool: &sqlx::PgPool, token: &str) -> Option<Uuid> {
-    if !token.starts_with("hrs_") || token.len() > 200 { return None; }
+    if token.len() > 200 { return None; }
+    if token.starts_with("hra_") {
+        return sqlx::query_as::<_, (Uuid,)>("SELECT org_id FROM agency_sessions WHERE token_hash = $1 AND expires_at > now()")
+            .bind(token_hash(token)).fetch_optional(pool).await.ok().flatten().map(|r| r.0);
+    }
+    if !token.starts_with("hrs_") { return None; }
     sqlx::query_as::<_, (Uuid,)>(
         "SELECT u.org_id FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = $1 AND s.expires_at > now() AND u.active",
     ).bind(token_hash(token)).fetch_optional(pool).await.ok().flatten().map(|r| r.0)

@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, download, qs } from '../api';
 import { useBoot, useSession } from '../session';
 import { Confirm, CopyButton, Dialog, Empty, ErrorNote, Loading, PageHead, Tabs, Toggle, useAction, useLoad, useToast } from '../components/ui';
+import { JobPostings } from '../components/JobBoards';
 import UploadBox from '../components/UploadBox';
 import type { Job } from '../types';
 import { fmt, splitList } from '../util';
@@ -101,7 +102,7 @@ function JobDetail({ job, onChange }: { job: Job; onChange: () => void }) {
   const toast = useToast();
   const nav = useNavigate();
   const { run, busy } = useAction();
-  const [tab, setTab] = useState<'desc' | 'scoring' | 'add' | 'export'>('desc');
+  const [tab, setTab] = useState<'desc' | 'scoring' | 'add' | 'boards' | 'export'>('desc');
   const [edit, setEdit] = useState({
     title: job.title, description: job.description, required: job.required_skills.join(', '), nice: job.nice_skills.join(', '),
     min_years: job.min_years ?? '', location: job.location || '', remote: job.remote,
@@ -142,7 +143,9 @@ function JobDetail({ job, onChange }: { job: Job; onChange: () => void }) {
       </div>
 
       <div className="card col gap16">
-        <Tabs value={tab} onChange={setTab} items={[['desc', 'Description'], ['scoring', 'Scoring'], ['add', 'Add applicants'], ['export', 'Export']]} />
+        <Tabs value={tab} onChange={setTab} items={[['desc', 'Description'], ['scoring', 'Scoring'], ['add', 'Add applicants'], ['boards', 'Job boards'], ['export', 'Export']]} />
+
+        {tab === 'boards' && <JobPostings jobId={job.id} open={job.status === 'open'} />}
 
         {tab === 'desc' && (editable ? <>
           <label className="f">Job title<input value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} /></label>

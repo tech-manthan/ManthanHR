@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api';
 import { Empty, ErrorNote, Loading, useLoad } from '../components/ui';
@@ -56,10 +56,24 @@ function JobList({ slug }: { slug: string }) {
 }
 
 function JobPage({ slug, jobId }: { slug: string; jobId: string }) {
-  const r = useLoad(() => api.publicGet<{ company: Company; job: PublicJob; consent_text: string; privacy_email: string }>(`/public/careers/${encodeURIComponent(slug)}/jobs/${encodeURIComponent(jobId)}`), [slug, jobId]);
+  const r = useLoad(() => api.publicGet<{ company: Company; job: PublicJob; consent_text: string; privacy_email: string; schema_org?: unknown; whatsapp?: boolean }>(`/public/careers/${encodeURIComponent(slug)}/jobs/${encodeURIComponent(jobId)}`), [slug, jobId]);
   const [f, setF] = useState({ name: '', email: '', phone: '', location: '', profile_url: '', website: '' });
   const [file, setFile] = useState<File | null>(null);
   const [agree, setAgree] = useState(false);
+  const [wa, setWa] = useState(false);
+  // Which job board sent the person here (from the feed's ?source= link).
+  const source = new URLSearchParams(window.location.search).get('source') || '';
+  // schema.org JobPosting data, so the job shows up in search engines' job listings.
+  useEffect(() => {
+    const data = r.data?.schema_org;
+    if (!data) return;
+    const el = document.createElement('script');
+    el.type = 'application/ld+json';
+    // JSON.stringify can't end the script tag early once "<" is escaped.
+    el.textContent = JSON.stringify(data).replace(/</g, '\\u003c');
+    document.head.appendChild(el);
+    return () => { el.remove(); };
+  }, [r.data]);
   const [err, setErr] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -76,6 +90,8 @@ function JobPage({ slug, jobId }: { slug: string; jobId: string }) {
     const fd = new FormData();
     Object.entries(f).forEach(([k, v]) => fd.append(k, v));
     fd.append('consent', 'true');
+    if (wa) fd.append('whatsapp_opt_in', 'true');
+    if (source) fd.append('source', source);
     fd.append('resume', file);
     setBusy(true);
     try {
@@ -107,6 +123,7 @@ function JobPage({ slug, jobId }: { slug: string; jobId: string }) {
               <label className="f">Resume<input required type="file" accept=".pdf,.docx,.doc,.rtf,.txt" onChange={(e) => setFile(e.target.files?.[0] || null)} /><span className="hint">PDF, Word, RTF or text.</span></label>
               <div className="note small">{consent_text}{privacy_email ? ` Questions about your data: ${privacy_email}.` : ''}</div>
               <label className="check"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />I agree to this privacy notice</label>
+              {r.data.whatsapp && <label className="check"><input type="checkbox" checked={wa} onChange={(e) => setWa(e.target.checked)} />{company.name} may message me on WhatsApp about this application (optional; reply STOP any time)</label>}
               <ErrorNote error={err} />
               <button className="btn" disabled={busy}>{busy ? 'Sending…' : 'Send application'}</button>
             </form>

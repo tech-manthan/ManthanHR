@@ -115,6 +115,8 @@ pub struct Settings {
     pub gmail_api_url: String,
     pub microsoft_login_url: String,
     pub graph_api_url: String,
+    /// Meta's Graph API for WhatsApp Business. Changed only by tests.
+    pub whatsapp_api_url: String,
 }
 
 impl Default for Settings {
@@ -168,6 +170,7 @@ impl Default for Settings {
             gmail_api_url: "https://gmail.googleapis.com".into(),
             microsoft_login_url: "https://login.microsoftonline.com".into(),
             graph_api_url: "https://graph.microsoft.com".into(),
+            whatsapp_api_url: "https://graph.facebook.com/v21.0".into(),
         }
     }
 }

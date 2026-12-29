@@ -221,3 +221,33 @@ kind = "feature"
 default = true
 admin_editable = true
 description = "Search everyone in the talent pool in plain words, such as backend people in Pune with Kafka"
+
+[flags."jobs.feeds"]
+kind = "feature"
+default = true
+admin_editable = true
+description = "Publish open careers-page jobs as XML and JSON feeds that job boards and Google read"
+
+[flags."jobs.multiposting"]
+kind = "feature"
+default = false
+admin_editable = true
+description = "Post jobs to job boards through their partner APIs, or a webhook that posts for you"
+
+[flags."outreach.whatsapp"]
+kind = "feature"
+default = false
+admin_editable = true
+description = "Send WhatsApp messages to candidates who agreed, and take resumes sent to your WhatsApp Business number"
+
+[flags."outreach.whatsapp_country_code"]
+kind = "config"
+default = "91"
+admin_editable = true
+description = "Country code added to 10-digit phone numbers for WhatsApp"
+
+[flags."agency.portal"]
+kind = "feature"
+default = false
+admin_editable = true
+description = "Let recruitment agencies sign in, see the jobs you share and put candidates forward"
